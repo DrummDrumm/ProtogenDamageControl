@@ -271,7 +271,8 @@ public static partial class HullRenderer
         switch (cur)
         {
             case ShipStyle.Scan:
-                c.Text("ANALYSIS", x + 8 * k, y + h - 13 * k, 10 * k, pal.Text.WithAlpha(0.95f * alpha), TextAlign.Left, true);
+                // at the top, clear of the labels under the ship
+                c.Text("ANALYSIS", x + 4 * k, y + 2 * k, 8 * k, pal.Text.WithAlpha(0.95f * alpha), TextAlign.Left, true);
                 break;
             case ShipStyle.Radar:
                 c.Text("COMPOSITE SCAN", x + 4 * k, y + 2 * k, 8 * k, pal.Text.WithAlpha(0.9f * alpha), TextAlign.Left, true);
