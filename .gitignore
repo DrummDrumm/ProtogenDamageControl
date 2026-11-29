@@ -1,0 +1,19 @@
+bin/
+obj/
+.vs/
+*.user
+artifacts/
+*.log
+
+# only the pictures the README and docs/gpu-drawing.md link; the rest are working pictures
+docs/*.png
+!docs/status-board-styles.png
+!docs/lcd-apps.png
+!docs/styles-tall.png
+!docs/styles-wide.png
+!docs/panel-backgrounds.png
+!docs/looks.png
+!docs/gpu-compare-lines.png
+!docs/gpu-compare-xray.png
+!docs/gpu-compare-blend.png
+!docs/gpu-five-looks.png

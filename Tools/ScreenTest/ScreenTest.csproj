@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tries the second screen outside the game: reads DDS pictures with the plugin's own reader (to compare with
+       another reader), draws the example panels the way the window does, and opens the window for a moment.
+       Not part of the plugin. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>14</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>ProtogenHullView</RootNamespace>
+    <NoWarn>$(NoWarn);CS1591;CS1587;CS1573</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\ClientPlugin\Shared\*.cs" LinkBase="Shared" />
+    <Compile Include="..\..\ClientPlugin\Screen\*.cs" LinkBase="Screen" />
+    <Reference Include="SharpDX"><HintPath>$(Bin64Dir)SharpDX.dll</HintPath></Reference>
+    <Reference Include="SharpDX.Direct3D11"><HintPath>$(Bin64Dir)SharpDX.Direct3D11.dll</HintPath></Reference>
+    <Reference Include="SharpDX.DXGI"><HintPath>$(Bin64Dir)SharpDX.DXGI.dll</HintPath></Reference>
+    <Reference Include="SharpDX.D3DCompiler"><HintPath>$(Bin64Dir)SharpDX.D3DCompiler.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

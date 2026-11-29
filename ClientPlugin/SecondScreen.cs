@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Text;
+using System.Windows.Forms;
+using Sandbox.Game.World;
+
+namespace ProtogenHullView;
+
+/// <summary>
+/// The panels on a second screen (setting "On a second screen", /hull screen): a window of its own
+/// (<see cref="ScreenWindow"/>) showing the same panels as the HUD, as large as they fit. The game thread records them
+/// here, only when something they show changed; the window plays them back on its own thread.
+/// Sharing with the System Map: the two plugins don't know each other's code. Each leaves a short note in the process
+/// (AppDomain data): this one says which monitor and how wide a strip it wants, the map says which monitor its own
+/// second-screen window fills. The map then leaves the strip free and this window stands in it.
+/// </summary>
+internal static class SecondScreen
+{
+    /// <summary>The notes: "device|side|pixels|ticks" from this plugin, "device|full 0/1|ticks" from the System Map.</summary>
+    public const string SideNote = "Protogen.SecondScreen.Side", MapNote = "Protogen.SecondScreen.Map";
+    /// <summary>
+    /// Other windows that join this one (Ore Relay's Barge window): this plugin says where it stands while it fills its
+    /// place ("device|x|y|w|h|ticks"); a guest says how much of it it takes ("device|percent|ticks") and stands along the
+    /// bottom of a tall place or the right of a wide one. This window keeps the rest.
+    /// </summary>
+    public const string HostNote = "Protogen.SecondScreen.Host", GuestNote = "Protogen.SecondScreen.Guest";
+    private const double FrameTime = 1 / 20.0;
+
+    private static ScreenWindow win;
+    private static readonly PanelRenderer renderer = new PanelRenderer(HudTheme.Presets()[0]);
+    private static GdiPainter measurer;
+    private static bool closedHere, opening, sharing;
+    private static double nextPoll, lastFrame;
+    private static string lastKey;
+
+    public static bool IsOpen => win != null && !win.Gone;
+
+    /// <summary>The panels are on the second screen and the setting leaves them off the HUD.</summary>
+    public static bool HidesHud => IsOpen && !HullConfig.Current.SecondScreenHud;
+
+    public static readonly string[] Shares = { "off", "left", "right", "top", "bottom" };
+    public static readonly string[] ShareLabels = { "Off (the whole screen)", "Left of the map", "Right of the map", "Above the map", "Below the map" };
+
+    /// <summary>The setting / command: open or close it (saved, so it comes back with the next world).</summary>
+    public static void Set(bool on)
+    {
+        closedHere = false;
+        HullConfig.Change(s => s.SecondScreen = on);
+        if (on && MySession.Static != null) Open(); else if (!on) Close();
+    }
+
+    public static string State
+    {
+        get
+        {
+            var s = HullConfig.Current;
+            if (!IsOpen) return s.SecondScreen ? "on, but no window could be opened" : "off";
+            return "on" + (!win.Full ? " (a normal window; double-click it to fill the screen)" : sharing ? " (sharing the screen with the System Map, " + s.SecondScreenShare + ")" : "");
+        }
+    }
+
+    /// <summary>The monitors, for the setting: "Auto" then each screen.</summary>
+    public static List<string> ScreenNames()
+    {
+        var l = new List<string> { "Auto (the last one it was on)" };
+        try
+        {
+            var all = Screen.AllScreens;
+            for (int i = 0; i < all.Length; i++) l.Add("Screen " + (i + 1) + ": " + all[i].Bounds.Width + "x" + all[i].Bounds.Height + (all[i].Primary ? " (main)" : ""));
+        }
+        catch { }
+        return l;
+    }
+
+    private static void Open()
+    {
+        if (IsOpen || opening) return;
+        opening = true;
+        try
+        {
+            var s = HullConfig.Current;
+            var all = Screen.AllScreens;
+            Screen scr = null;
+            // with sharing on, the monitor the map's window is on; else the one it was last on, if it's still
+            // connected; else the one picked in the settings; else the first that isn't the main one
+            if (s.SecondScreenShare != "off" && MapOn(out string dev, out _)) scr = Find(all, dev);
+            if (scr == null && s.SecondScreenMonitor >= 1 && s.SecondScreenMonitor <= all.Length) scr = all[s.SecondScreenMonitor - 1];
+            scr ??= Find(all, s.SecondScreenLast);
+            if (scr == null) foreach (var a in all) if (!a.Primary) { scr = a; break; }
+            scr ??= Screen.PrimaryScreen;
+            ScreenWindow.Log = Plugin.Log.Throttled;
+            win = ScreenWindow.Start(scr.Bounds, !scr.Primary);
+            if (win == null) { Plugin.Log.Write("second screen: the window didn't start"); return; }
+            lastKey = null; lastFrame = 0; nextPoll = 0;
+            measurer ??= new GdiPainter();
+        }
+        catch (Exception e) { Plugin.Log.Write("second screen failed to open: " + e); win = null; }
+        finally { opening = false; }
+    }
+
+    private static Screen Find(Screen[] all, string device)
+    {
+        if (string.IsNullOrEmpty(device)) return null;
+        foreach (var a in all) if (a.DeviceName == device) return a;
+        return null;
+    }
+
+    private static void Close()
+    {
+        win?.CloseSoon();
+        win = null;
+        sharing = false;
+        Note(null);
+        Host(null, default);
+    }
+
+    /// <summary>The world is closing: the window goes, the setting stays (it opens again with the next world).</summary>
+    public static void Reset() { Close(); closedHere = false; }
+
+    private static void Note(string text)
+    {
+        try { AppDomain.CurrentDomain.SetData(SideNote, text); } catch { }
+    }
+
+    /// <summary>The System Map's own second-screen window, from its note: the monitor it is on and whether it fills it.</summary>
+    private static bool MapOn(out string device, out bool full)
+    {
+        device = null; full = false;
+        try
+        {
+            var parts = (AppDomain.CurrentDomain.GetData(MapNote) as string)?.Split('|');
+            if (parts == null || parts.Length < 3 || !long.TryParse(parts[2], out long ticks)) return false;
+            if (Math.Abs(DateTime.UtcNow.Ticks - ticks) > TimeSpan.TicksPerSecond * 4) return false; // an old note: the map has gone
+            device = parts[0]; full = parts[1] == "1";
+            return device.Length > 0;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Every frame, from Plugin.Update.</summary>
+    public static void Update()
+    {
+        var s = HullConfig.Current;
+        if (!s.SecondScreen) { closedHere = false; if (win != null) Close(); return; }
+        if (win == null)
+        {
+            if (!closedHere && MySession.Static != null) { Open(); if (win == null) closedHere = true; }
+            return;
+        }
+        if (win.Gone)
+        {
+            // closed with its own close button (or Alt+F4): the setting goes off
+            win = null; sharing = false; Note(null); Host(null, default);
+            HullConfig.Change(x => x.SecondScreen = false);
+            return;
+        }
+        double now = HullMonitor.Now;
+        if (now >= nextPoll) { nextPoll = now + 0.5; Place(s); }
+        if (now - lastFrame < FrameTime) return;
+        Record(s, now);
+    }
+
+    /// <summary>Where the window stands while it has no border: its whole monitor, or its strip beside the map.</summary>
+    private static void Place(HullSettings s)
+    {
+        try
+        {
+            sharing = false;
+            if (!win.Full) { Note(null); Host(null, default); Remember(s); return; }
+            var all = Screen.AllScreens;
+            var scr = Find(all, win.Display) ?? Screen.PrimaryScreen;
+            if (s.SecondScreenShare == "off") { Note(null); win.Place(LeaveGuest(scr.DeviceName, scr.Bounds)); Remember(s); return; }
+            bool map = MapOn(out string dev, out bool mapFull);
+            if (map) scr = Find(all, dev) ?? scr; // go where the map is
+            var b = scr.Bounds;
+            var strip = ScreenLayout.Strip(b.X, b.Y, b.Width, b.Height, s.SecondScreenShare, s.SecondScreenSharePercent, out int px);
+            // the note stands whether or not the map is up yet: it makes room the moment it opens there
+            Note(scr.DeviceName + "|" + s.SecondScreenShare + "|" + px + "|" + DateTime.UtcNow.Ticks);
+            sharing = map && mapFull;
+            win.Place(LeaveGuest(scr.DeviceName, sharing ? new Rectangle(strip.X, strip.Y, strip.W, strip.H) : b));
+            if (!map) Remember(s);
+        }
+        catch (Exception e) { Plugin.Log.Throttled("second screen placing failed: " + e.Message); }
+    }
+
+    private static void Host(string device, Rectangle r)
+    {
+        try { AppDomain.CurrentDomain.SetData(HostNote, device == null ? null : device + "|" + r.X + "|" + r.Y + "|" + r.Width + "|" + r.Height + "|" + DateTime.UtcNow.Ticks); } catch { }
+    }
+
+    /// <summary>Notes the place this window fills, then leaves a joined window's part of it (when one is there).</summary>
+    private static Rectangle LeaveGuest(string device, Rectangle r)
+    {
+        Host(device, r);
+        try
+        {
+            var p = (AppDomain.CurrentDomain.GetData(GuestNote) as string)?.Split('|');
+            if (p == null || p.Length < 3 || p[0] != device || !int.TryParse(p[1], out int pct) || !long.TryParse(p[2], out long ticks)) return r;
+            if (Math.Abs(DateTime.UtcNow.Ticks - ticks) > TimeSpan.TicksPerSecond * 4) return r; // that window has gone
+            pct = Math.Max(20, Math.Min(80, pct));
+            if (r.Height >= r.Width) return new Rectangle(r.X, r.Y, r.Width, r.Height - r.Height * pct / 100);
+            return new Rectangle(r.X, r.Y, r.Width - r.Width * pct / 100, r.Height);
+        }
+        catch { return r; }
+    }
+
+    /// <summary>The monitor the window is on is kept in the settings, so it opens there next time.</summary>
+    private static void Remember(HullSettings s)
+    {
+        string d = win.Display;
+        if (string.IsNullOrEmpty(d) || d == s.SecondScreenLast) return;
+        try { if (Screen.AllScreens.Length < 2) return; } catch { return; }
+        HullConfig.Change(x => x.SecondScreenLast = d);
+    }
+
+    /// <summary>What there is to show: the panels, or (with none) the line to show instead.</summary>
+    internal static string Gather(HullSettings s, out List<HudPanel> panels)
+    {
+        panels = null;
+        if (MySession.Static == null) return "Damage Control: no world loaded.";
+        if (!s.Enabled) return "Damage Control is off (/hull on).";
+        var grid = HullOverlay.CurrentGrid();
+        if (grid == null) return "Sit in a cockpit, seat or remote control to see your ship.";
+        panels = HullOverlay.Panels(grid);
+        if (panels.Count == 0) { panels = null; return "Damage Control: reading the ship..."; }
+        return null;
+    }
+
+    /// <summary>Changes when what the panels show changes (a new feed, settings, the ship's picture turning).</summary>
+    internal static string KeyOf(List<HudPanel> panels, string message)
+    {
+        var key = new StringBuilder().Append(HullConfig.Version).Append('|').Append(message);
+        if (panels != null)
+            foreach (var p in panels)
+                key.Append('|').Append(p.Key).Append(p.Stale).Append(p.GetHashCode()).Append(p.Footnote).Append(p.FreeHeight)
+                   .Append(p.Hull == null ? "" : p.Hull.Stamp + ":" + HullRenderer.TurnFrame(ShipSchematic.Current)).Append(ShipSchematic.Current?.Stamp ?? 0);
+        return key.ToString();
+    }
+
+    /// <summary>Draws with the panels' own look and a solid background (the HUD's own setting is put back after).</summary>
+    internal static void Compose(HullSettings s, Action<PanelRenderer, List<float>> draw, List<HudPanel> panels)
+    {
+        renderer.Theme = HullConfig.Theme;
+        renderer.Background = true;
+        HullRenderer.Transparent = false;
+        HullRenderer.Pattern = s.PanelBackground; HullRenderer.PatternStrength = s.PanelBackgroundStrength; HullRenderer.InfoPattern = s.InfoBackground; HullRenderer.InfoPatternStrength = s.InfoBackgroundStrength;
+        var widths = new List<float>();
+        foreach (var p in panels) widths.Add(PanelLayout.WidthOf(s.GetLayout(p.Key)));
+        try { draw(renderer, widths); }
+        finally { HullRenderer.Transparent = s.TransparentHud; renderer.PW = PanelRenderer.Width; }
+    }
+
+    private static void Record(HullSettings s, double now)
+    {
+        int w = win.ClientW, h = win.ClientH;
+        string message = Gather(s, out var panels);
+        string k = w + "x" + h + "|" + KeyOf(panels, message);
+        if (k == lastKey) return;
+        var list = win.TakeFree();
+        if (list == null) return; // the window is still drawing the last one
+        lastKey = k; lastFrame = now;
+        list.Clear(w, h);
+        list.Measure = measurer.TextWidth;
+        list.Resolve = Resolve;
+        try
+        {
+            if (message != null) ScreenLayout.Message(list, message);
+            else Compose(s, (r, widths) => ScreenLayout.Draw(list, r, panels, widths), panels);
+        }
+        catch (Exception e) { Plugin.Log.Throttled("second screen draw failed: " + e); }
+        win.Publish(list);
+    }
+
+    internal static (string, float) Resolve(string name)
+    {
+        var r = ImageResolver.Get(name);
+        if (!r.Ok || string.IsNullOrEmpty(r.HudPath)) return (null, r.Aspect);
+        string f = r.HudPath;
+        try { if (!System.IO.Path.IsPathRooted(f)) f = System.IO.Path.Combine(VRage.FileSystem.MyFileSystem.ContentPath, f); } catch { }
+        return (f, r.Aspect);
+    }
+}

@@ -1,0 +1,71 @@
+using System;
+using HarmonyLib;
+using VRage.Plugins;
+using VRage.Utils;
+
+namespace ProtogenHullView;
+
+/// <summary>
+/// Protogen Systems Damage Control (was Damage Control): a hull and damage-control panel. It draws the
+/// ship you fly as line art (plan over profile, from the blocks' own models) with damaged, offline and lost blocks marked,
+/// and keeps a damage log. Everything is read from your own grid on your PC; nothing runs on the server.
+/// </summary>
+// ReSharper disable once UnusedType.Global
+public class Plugin : IPlugin
+{
+    public const string Id = "ProtogenDamageControl";
+    public const string Title = "Damage Control";
+    private Harmony harmony;
+
+    public void Init(object gameInstance)
+    {
+        try
+        {
+            harmony = new Harmony(Id);
+            harmony.PatchAll(typeof(Plugin).Assembly);
+            LcdTextureGuard.Apply();
+        }
+        catch (Exception e) { Log.Write("patching failed, the panel won't draw: " + e); }
+        PanelMouse.Init();
+    }
+
+    public void Update()
+    {
+        try
+        {
+            HullConfig.Poll();
+            HullOverlay.CheckToggleKey();
+            PanelMouse.Update();
+            LcdApps.Update();
+            SecondScreen.Update();
+        }
+        catch (Exception e) { Log.Throttled("update failed: " + e.Message); }
+    }
+
+    /// <summary>Pulsar's Config button.</summary>
+    // ReSharper disable once UnusedMember.Global
+    public void OpenConfigDialog() => SettingsScreen.Open();
+
+    public void Dispose()
+    {
+        PanelMouse.Dispose();
+        try { harmony?.UnpatchAll(Id); } catch { }
+        try { SecondScreen.Reset(); } catch { }
+        try { HullMonitor.Reset(); } catch { }
+    }
+
+    internal static class Log
+    {
+        private static DateTime next;
+        public static void Write(string msg)
+        {
+            try { MyLog.Default?.WriteLineAndConsole(Id + ": " + msg); } catch { }
+        }
+        public static void Throttled(string msg)
+        {
+            if (DateTime.UtcNow < next) return;
+            next = DateTime.UtcNow.AddSeconds(10);
+            Write(msg);
+        }
+    }
+}

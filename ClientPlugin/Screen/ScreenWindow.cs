@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Concurrent;
+using System.Drawing;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace ProtogenHullView;
+
+/// <summary>
+/// The second screen: a plain window on its own thread that plays back the frames the game thread records
+/// (<see cref="FrameList"/>). It never takes the focus from the game (WS_EX_NOACTIVATE): clicking it leaves your
+/// keyboard and mouse in the cockpit. Without a border it fills the place the game thread gives it (a whole monitor,
+/// or its share of one beside the System Map); a double-click makes it a normal window you can move and size, and
+/// another puts it back.
+/// </summary>
+internal sealed class ScreenWindow : Form
+{
+    private readonly ConcurrentQueue<FrameList> free = new ConcurrentQueue<FrameList>();
+    private FrameList ready, shown;
+    private readonly GdiPainter painter = new GdiPainter();
+    private readonly System.Windows.Forms.Timer timer;
+    private volatile int width, height;
+    private volatile bool gone, full;
+    private volatile string display = "";
+    private Rectangle place;
+    private bool placing;
+
+    /// <summary>The window's drawing area (px), for the game thread.</summary>
+    public int ClientW => width;
+    public int ClientH => height;
+    /// <summary>The monitor most of it is on (its Windows device name).</summary>
+    public string Display => display;
+    /// <summary>Closed (by you, or Windows): the game thread lets it go.</summary>
+    public bool Gone => gone;
+    /// <summary>Without a border, in the place it was given (false: a normal window, where you put it).</summary>
+    public bool Full => full;
+
+    public static Action<string> Log = s => { };
+
+    private ScreenWindow(Rectangle place, bool full)
+    {
+        this.place = place;
+        for (int i = 0; i < 3; i++) free.Enqueue(new FrameList());
+        painter.Log = s => Log(s);
+        Text = "Damage Control";
+        BackColor = Color.Black;
+        StartPosition = FormStartPosition.Manual;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Fill(full);
+        timer = new System.Windows.Forms.Timer { Interval = 15 };
+        timer.Tick += (s, e) => { if (Volatile.Read(ref ready) != null) Invalidate(); };
+        timer.Start();
+    }
+
+    private void Fill(bool wantFull)
+    {
+        full = wantFull;
+        placing = true;
+        try
+        {
+            if (wantFull) { FormBorderStyle = FormBorderStyle.None; Bounds = place; }
+            else
+            {
+                var s = Screen.FromRectangle(place).WorkingArea;
+                FormBorderStyle = FormBorderStyle.Sizable;
+                int w = Math.Min(900, s.Width - 80), h = Math.Min(700, s.Height - 80);
+                Bounds = new Rectangle(s.X + (s.Width - w) / 2, s.Y + (s.Height - h) / 2, w, h);
+            }
+        }
+        finally { placing = false; }
+        Sizes(); Track();
+    }
+
+    private void Sizes() { width = Math.Max(1, ClientSize.Width); height = Math.Max(1, ClientSize.Height); }
+
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Sizes(); Track(); }
+    protected override void OnMove(EventArgs e) { base.OnMove(e); Track(); }
+
+    private void Track()
+    {
+        try
+        {
+            if (placing || WindowState == FormWindowState.Minimized) return;
+            display = Screen.FromRectangle(Bounds).DeviceName;
+        }
+        catch { }
+    }
+
+    protected override bool ShowWithoutActivation => true;
+
+    private const int WS_EX_NOACTIVATE = 0x08000000, WS_EX_APPWINDOW = 0x00040000;
+    protected override CreateParams CreateParams
+    {
+        get { var p = base.CreateParams; p.ExStyle |= WS_EX_NOACTIVATE | WS_EX_APPWINDOW; return p; }
+    }
+
+    private const int WM_MOUSEACTIVATE = 0x0021, MA_NOACTIVATE = 3, WM_POINTERACTIVATE = 0x024B, PA_NOACTIVATE = 3;
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_MOUSEACTIVATE) { m.Result = (IntPtr)MA_NOACTIVATE; return; }
+        if (m.Msg == WM_POINTERACTIVATE) { m.Result = (IntPtr)PA_NOACTIVATE; return; }
+        base.WndProc(ref m);
+    }
+
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (!full) place = Screen.FromRectangle(Bounds).Bounds; // back to filling the monitor it was moved to
+        Fill(!full);
+    }
+
+    /// <summary>Game thread: where it stands while it has no border. Nothing moves while it is a normal window.</summary>
+    public void Place(Rectangle r)
+    {
+        try
+        {
+            if (!IsHandleCreated || gone) return;
+            BeginInvoke(new Action(() =>
+            {
+                if (place == r && Bounds == r) return;
+                place = r;
+                if (full) Fill(true);
+            }));
+        }
+        catch { }
+    }
+
+    /// <summary>Game thread: a list to record the next frame into, or null while the window is still behind.</summary>
+    public FrameList TakeFree() => free.TryDequeue(out var l) ? l : null;
+
+    /// <summary>Game thread: the frame is recorded; the window shows it next.</summary>
+    public void Publish(FrameList l)
+    {
+        var old = Interlocked.Exchange(ref ready, l);
+        if (old != null) free.Enqueue(old);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) { }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var next = Interlocked.Exchange(ref ready, null);
+        if (next != null) { if (shown != null) free.Enqueue(shown); shown = next; }
+        var g = e.Graphics;
+        if (shown == null)
+        {
+            g.Clear(Color.Black);
+            using (var f = new Font("Segoe UI", 16, GraphicsUnit.Pixel)) g.DrawString("Damage Control: waiting for the game...", f, Brushes.Gray, 20, 20);
+            return;
+        }
+        try { painter.Paint(g, shown); }
+        catch (Exception ex) { Log("second screen paint failed: " + ex.Message); }
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        gone = true;
+        timer.Stop();
+        painter.Dispose();
+        base.OnFormClosed(e);
+    }
+
+    /// <summary>From any thread.</summary>
+    public void CloseSoon()
+    {
+        gone = true;
+        try { if (IsHandleCreated) BeginInvoke(new Action(Close)); } catch { }
+    }
+
+    /// <summary>Starts a window on its own thread (its message loop); returns it once its handle exists, or null.</summary>
+    public static ScreenWindow Start(Rectangle place, bool full)
+    {
+        ScreenWindow w = null;
+        var made = new ManualResetEventSlim(); // not disposed: the window's thread may still set it
+        var t = new Thread(() =>
+        {
+            try
+            {
+                w = new ScreenWindow(place, full);
+                w.HandleCreated += (s, e) => made.Set();
+                w.Show();
+                made.Set();
+                Application.Run(w);
+            }
+            catch (Exception e) { Log("second screen failed: " + e); made.Set(); }
+        }) { IsBackground = true, Name = "Damage Control second screen" };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        made.Wait(5000);
+        return w != null && !w.gone ? w : null;
+    }
+}
