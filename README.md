@@ -4,6 +4,8 @@ A Space Engineers client plugin (Pulsar): a hull and damage-control panel for th
 
 It draws the ship you're flying on the HUD as 3D line art, turning slowly or held as a still snapshot. The pictures are made from the blocks' own models. Damaged, offline and lost blocks are marked, and the panel keeps a damage log.
 
+![The Hull panel in each of the six styles](docs/styles-wide.png)
+
 It works in the plain game and with any mods: every block is drawn from its own model file, the game's or the mod's (a model that can't be read is drawn as a box). Nothing in it needs a particular server; on servers with a ship core mod the footnote shows the core's class, elsewhere "Large ship", "Small ship" or "Station".
 
 Each picture is saved the first time it is drawn (`Storage\ProtogenDamageControl\Images\Ships`) and used again, in later sessions too, until the ship's blocks, or the look change. Pictures are saved compressed (BC7, a quarter of the size; `/hull compress off` saves new ones uncompressed). With **Save every look** on (Pictures tab, `/hull ahead`, on by default) the plugin also draws and saves the ship in all five looks in the background once the look on show is ready, so changing the look later only loads saved pictures. Looks that share a drawing are made together; it takes a few minutes on one core and about 75 MB a ship. The 32 most recently used sets are kept.
@@ -104,6 +106,8 @@ An optional row of icons, one for each critical system the ship was built with: 
 
 The four drawn styles are previewed in `docs\status-board-styles.png`. The icons are sprites in `Images\Status`, which you can replace.
 
+![The status board styles](docs/status-board-styles.png)
+
 **Status board** on the Panel tab (`[Hull] StatusBoard=off / panel / own`) turns it off, puts it in the panel above the damage lines (the default), or makes it a slim strip of its own (`[Panel hull.status]`) that you place with Place panels. The LCD damage log shows it too unless it is off.
 
 ## Labels
@@ -116,6 +120,8 @@ Damage Control adds six scripts to the script list of every LCD, cockpit screen 
 - **Damage Control - View 1** to **View 4:** only the ship's pictures, with damage marks and labels, filling the screen. View 1 shows static view 1's snapshot, View 2 static view 2's, and so on: each with its own turn, roll and tilt, set with **View 1** to **View 4** on the Pictures tab (`/hull view 2`). Each is drawn once in the background and saved; a view that isn't set yet says so.
 
 Each shows the grid the screen is on, and only to a player who can use that screen. Each one is sized to fit the screen. These apps run on your PC only, so other players see the screen blank. Turn them off with **LCD apps** in the settings window (`[Hull] LcdApps=false`). Previews on square, wide and cockpit screens are in `docs\lcd-apps.png`.
+
+![The Hull and Damage Log apps on square, wide and cockpit screens](docs/lcd-apps.png)
 
 ### On Virtual Displays' screens
 
@@ -181,6 +187,8 @@ There are two backgrounds: one behind the ship's pictures (**Hull view**) and on
 
 ## Looks
 The look is how the ship itself is drawn. All of them are made from the same models; the last two were added for the styles. A preview of every look on the Eclipse Barge is in `docs\looks.png`.
+
+![The five looks](docs/looks.png)
 
 | Look | How the ship is drawn | Used by |
 |---|---|---|
