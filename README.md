@@ -142,7 +142,7 @@ The ship is always drawn as 3D line art. **Turns** (Pictures tab, `/hull spin`) 
 - The first is on the settings window's Panel tab, the second on its LCD tab.
 
 ## Styles
-Every style draws your ship's own line art, made from its blocks' models. A style sets the colours and how damage is marked (it draws no background of its own; see **Panel background**), and it switches the pictures to a look of its own (see **Looks**). Previews of each style on the Eclipse Barge are in `docs\styles-tall.png` and `docs\styles-wide.png`.
+Every style draws your ship's own line art, made from its blocks' models. A style sets the colours and how damage is marked (it draws no background of its own; see **Panel background**), and it switches the pictures to a look of its own (see **Looks**). Previews of each style on the Eclipse Barge, with made-up damage: the whole Damage Control panel in `docs\styles-tall.png`, the Hull panel alone in `docs\styles-wide.png`.
 
 | Style | Look | Damage | Suits |
 |---|---|---|---|
@@ -180,12 +180,12 @@ There are two backgrounds: one behind the ship's pictures (**Hull view**) and on
 - The slim status strip and the LCD view apps are not affected. Theme logos and emblems (UNN, MCRN, OPA) are not backgrounds and stay with their themes.
 
 ## Looks
-The look is how the ship itself is drawn. All of them are made from the same models; the last four were added for the styles. A preview of every look on the Eclipse Barge is in `docs\looks.png`.
+The look is how the ship itself is drawn. All of them are made from the same models; the last two were added for the styles. A preview of every look on the Eclipse Barge is in `docs\looks.png`.
 
 | Look | How the ship is drawn | Used by |
 |---|---|---|
-| `lines` | Shape and structure lines. | |
-| `xray` | Every block's edges, through the whole ship. | |
+| `lines` | Shape and structure lines. | `scan`, `deck` |
+| `xray` | Every block's edges, through the whole ship. | `tactical` |
 | `blend` (default) | Lines shaded by height, outside fittings brighter, a faint x-ray inside. | `classic` |
 | `glow` | The x-ray with a soft glow around every line. | `blueprint` |
 | `streak` | The x-ray with its bright lines streaked along the ship's length. | `radar` |
@@ -215,7 +215,7 @@ Everything is in `%AppData%\SpaceEngineers\Storage\ProtogenDamageControl\`:
 
 It never creates `Pulsar\Interim`. In Pulsar, select **Protogen Systems Damage Control** under local plugins, then restart the game.
 
-`Tools\ScreenTest` tries the second screen outside the game: it reads DDS pictures with the plugin's own reader, draws the example panels to a PNG the way the window does, and opens the window for a moment. `Tools\GpuTest` runs the graphics-card drawing beside the processor drawing on a local blueprint and times both.
+`Tools\ScreenTest` tries the second screen outside the game: it reads DDS pictures with the plugin's own reader, draws the example panels to a PNG the way the window does, and opens the window for a moment. Its `previews` mode draws the pictures in `docs\` from a local blueprint. `Tools\GpuTest` runs the graphics-card drawing beside the processor drawing on a local blueprint and times both.
 
 The project also builds for net48 (Pulsar Legacy): `dotnet build ClientPlugin\ProtogenDamageControl.csproj -c Release -f net48`.
 

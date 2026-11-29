@@ -13,6 +13,7 @@ namespace ProtogenHullView;
 /// ScreenTest dds &lt;out folder&gt; &lt;file or folder&gt;...   each DDS read with the plugin's reader, written as a PNG
 /// ScreenTest panel &lt;out.png&gt; &lt;art folder&gt; [width height] [theme] [combined]   the example panels as the window draws them
 /// ScreenTest window &lt;art folder&gt; [seconds]   the window itself, for a moment
+/// ScreenTest previews &lt;part of a blueprint's name&gt; &lt;art folder&gt; &lt;out folder&gt;   the pictures in docs\, from a local blueprint
 /// </summary>
 internal static class Program
 {
@@ -25,6 +26,7 @@ internal static class Program
             case "dds": return Dds(args);
             case "panel": return Panel(args);
             case "window": return Window(args);
+            case "previews": art = args[2]; return Previews.Run(args, Resolve, ships = System.IO.Path.Combine(args[3], "tmp"));
         }
         return 2;
     }
@@ -53,7 +55,8 @@ internal static class Program
         return bmp;
     }
 
-    private static string art;
+    private static string art, ships;
+    internal static Func<string, (string, float)> ResolveFor;
     private static readonly Dictionary<string, (string, float)> found = new Dictionary<string, (string, float)>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>As the plugin's ImageResolver does for its own pictures: the art folder, "ScriptHud_X" in Sprites.</summary>
@@ -66,6 +69,7 @@ internal static class Program
         foreach (string ext in new[] { "", ".dds", ".png", ".jpg" })
         {
             string f = Path.Combine(art, rel + ext);
+            if (!File.Exists(f) && ships != null) f = Path.Combine(ships, rel + ext);      // the previews' own ship pictures
             if (!File.Exists(f)) continue;
             float asp = 1;
             try
