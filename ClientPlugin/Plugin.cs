@@ -17,6 +17,10 @@ public class Plugin : IPlugin
     public const string Title = "Damage Control";
     private Harmony harmony;
 
+    /// <summary>Called by Pulsar before Init when the plugin comes from the hub: the folder holding the Art files
+    /// (the manifest's AssetFolder). A local build has the art inside the DLL instead.</summary>
+    public void LoadAssets(string folder) => ThemeArt.AssetFolder = folder;
+
     public void Init(object gameInstance)
     {
         try

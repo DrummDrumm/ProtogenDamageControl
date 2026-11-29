@@ -5,8 +5,9 @@ using System.Reflection;
 namespace ProtogenHullView;
 
 /// <summary>
-/// The themes' art ships inside the plugin (frame sprites, insignias, watermarks) and is written to
-/// Storage\ProtogenHullView\Images on load, where the game can read it as textures. A file is rewritten only when it is
+/// The themes' art (frame sprites, insignias, watermarks) ships with the plugin: inside the DLL in a local build, in
+/// Pulsar's asset folder when it comes from the hub. It is written to the plugin's Images folder in Storage on load,
+/// where the game can read it as textures. A file is rewritten only when it is
 /// missing or a different size, so your own replacements of the same size stay. The Tactical noise backgrounds are made
 /// in code (NoiseArt) the first time.
 /// </summary>
@@ -14,11 +15,25 @@ internal static class ThemeArt
 {
     private const string Prefix = "Art/";
 
+    /// <summary>The hub build's Art folder, from Pulsar (Plugin.LoadAssets); null in a local build.</summary>
+    public static string AssetFolder;
+
     public static void Unpack(string imagesFolder)
     {
         try
         {
             Directory.CreateDirectory(imagesFolder);
+            if (!string.IsNullOrEmpty(AssetFolder) && Directory.Exists(AssetFolder))
+            {
+                string root = Path.GetFullPath(AssetFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                foreach (var src in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
+                {
+                    var file = Path.Combine(imagesFolder, src.Substring(root.Length));
+                    if (File.Exists(file) && new FileInfo(file).Length == new FileInfo(src).Length) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    File.Copy(src, file, true);
+                }
+            }
             var asm = Assembly.GetExecutingAssembly();
             foreach (var res in asm.GetManifestResourceNames())
             {

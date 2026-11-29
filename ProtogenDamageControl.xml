@@ -8,13 +8,17 @@
   <Author>DrummDrumm</Author>
   <Tooltip>Your ship as line art on the HUD, with damaged, offline and lost blocks marked.</Tooltip>
   <Description>
-    A hull and damage-control panel. It draws the ship you fly as line art (plan over profile, from the blocks' own models) with damaged, offline and lost blocks marked, and keeps a damage log.
+    A hull and damage-control panel. It draws the ship you fly as 3D line art, made from the blocks' own models on your graphics card, with damaged, offline and lost blocks marked, and keeps a damage log. It can also show on the ship's LCD screens and in a window on a second monitor.
 
     Only your own ship is read, on your PC. /hull lists the commands; /hull move places the panels.
+
+    Bugs and requests: https://github.com/DrummDrumm/ProtogenDamageControl/issues
   </Description>
   <SourceDirectories>
     <Directory>ClientPlugin</Directory>
   </SourceDirectories>
+  <!-- The theme art: Pulsar hands this folder to Plugin.LoadAssets -->
+  <Asset Name="AssetFolder" Path="ClientPlugin/Art/" />
   <Commit>0000000000000000000000000000000000000000</Commit>
   <!-- CLR = Pulsar Legacy (.NET Framework 4.8), CoreCLR = Pulsar Interim (.NET 10). -->
   <Runtimes>CLR,CoreCLR</Runtimes>
