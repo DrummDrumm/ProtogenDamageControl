@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\ClientPlugin\Shared\*.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\*.cs" LinkBase="ToolsShared" />
     <Compile Include="..\..\ClientPlugin\Screen\*.cs" LinkBase="Screen" />
     <Reference Include="SharpDX"><HintPath>$(Bin64Dir)SharpDX.dll</HintPath></Reference>
     <Reference Include="SharpDX.Direct3D11"><HintPath>$(Bin64Dir)SharpDX.Direct3D11.dll</HintPath></Reference>

@@ -70,7 +70,8 @@ public static class HullHelp
             "- This build draws the 3D pictures on the graphics card (Pictures tab, /hull gpu on|off): a whole turning set in a second or two. If the card can't, the processor draws them as before. /hull gputest times a whole set both ways and says the result in chat and in the log.\n" +
             "- Save every look (Pictures tab, /hull ahead) draws and saves the ship in all five looks in the background once the look on show is ready: a few minutes and about 75 MB a ship, one core. Looks that share a drawing are made together. Changing the look later then only loads saved pictures.\n" +
             "- It works with any blocks: the game's own, and any mod's. Each block is drawn from its own model; one whose model can't be read is drawn as a box. Thrusters facing the way most of the thrust faces count as drives, the rest as manoeuvring (RCS) thrusters.\n" +
-            "- LCDs running the Damage Control scripts show the snapshot: the still picture, with damage marks."),
+            "- LCDs running the Damage Control scripts show the snapshot: the still picture, with damage marks.\n" +
+            "- The scripts run on your PC only. Other players see the screen blank, and a player without the plugin who can use the screen (a faction mate, say) switches it back to no script for everyone when they come near: the game does that with any script it doesn't know. Pick the script again, or use screens only you can use."),
 
         ("LCD VIEW APPS",
             "Damage Control - View 1 to View 4 are LCD scripts that show only the ship's pictures, with damage marks and labels, filling the screen.\n" +

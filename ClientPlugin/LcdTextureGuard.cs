@@ -36,6 +36,11 @@ internal static class LcdTextureGuard
         catch (Exception e) { Plugin.Log.Write("LCD texture guard not applied: " + e.Message); }
     }
 
+    public static void Remove()
+    {
+        try { harmony.UnpatchAll(harmony.Id); } catch { }
+    }
+
     private static Exception Finalizer(Exception __exception, MyDefinitionManager __instance, ref ListReader<MyLCDTextureDefinition> __result)
     {
         if (!(__exception is InvalidOperationException)) return __exception;

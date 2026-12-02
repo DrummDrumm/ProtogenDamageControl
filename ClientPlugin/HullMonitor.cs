@@ -349,11 +349,12 @@ internal static class HullMonitor
         if ((now >= s.NextPicture || lookNow != s.ShapeLook) && s.Parts.Count > 0)
         {
             s.ShapeLook = lookNow;
+            s.NextPicture = now + PictureGap;      // the check itself waits, changed or not: it hashes every block
             var look = ShipWireframe.ParseLook(lookNow);
             int shape = ShipWireframe.ShapeWith(ShipWireframe.Shape(s.Parts.Select(p => p.Box), s.Axes, look, "none"), s.Parts);
             if (shape != s.Shape)
             {
-                s.Shape = shape; s.NextPicture = now + PictureGap;
+                s.Shape = shape;
                 CurrentShipNote.Write(HullConfig.ShipsFolder, s.Grid?.DisplayName ?? "", s.Shape, ShipIdentity.CoreClass);
                 Faults(s);
                 arrived = true;

@@ -119,7 +119,7 @@ Damage Control adds six scripts to the script list of every LCD, cockpit screen 
 - **Damage Control - Damage Log:** hull intact, systems, the worst-hit blocks and the damage log.
 - **Damage Control - View 1** to **View 4:** only the ship's pictures, with damage marks and labels, filling the screen. View 1 shows static view 1's snapshot, View 2 static view 2's, and so on: each with its own turn, roll and tilt, set with **View 1** to **View 4** on the Pictures tab (`/hull view 2`). Each is drawn once in the background and saved; a view that isn't set yet says so.
 
-Each shows the grid the screen is on, and only to a player who can use that screen. Each one is sized to fit the screen. These apps run on your PC only, so other players see the screen blank. Turn them off with **LCD apps** in the settings window (`[Hull] LcdApps=false`). Previews on square, wide and cockpit screens are in `docs\lcd-apps.png`.
+Each shows the grid the screen is on, and only to a player who can use that screen. Each one is sized to fit the screen. These apps run on your PC only, so other players see the screen blank. A player without the plugin who can use the screen (a faction mate, say) also switches it back to no script for everyone when they come near it: the game does that with any script it doesn't know. Pick the script again afterwards, or keep the apps to screens only you can use. Turn them off with **LCD apps** in the settings window (`[Hull] LcdApps=false`). Previews on square, wide and cockpit screens are in `docs\lcd-apps.png`.
 
 ![The Hull and Damage Log apps on square, wide and cockpit screens](docs/lcd-apps.png)
 
@@ -212,7 +212,7 @@ Everything is in `%AppData%\SpaceEngineers\Storage\ProtogenDamageControl\`:
   - `[Theme …]`: custom themes
   - The plugin reloads the file when it changes on disk.
 - `Hull\<entityId>.txt` holds each ship's baseline. This is the list of blocks the ship should have, so the panel can show which ones are lost.
-- `Images\Ships\HullView_Ship*.png/.dds` are the ship pictures. They're redrawn when the ship's shape changes, and only the newest 64 are kept.
+- `Images\Ships\HullView_Turn_*.dds/.png` are the ship pictures, one set per ship shape and look. They're redrawn when the ship's blocks change, and only the 32 most recently used sets are kept.
 - `Images\` and `Images\Sprites\` are optional. Put theme logos or frame sprites here to override the built-in ones.
 
 ## Build / deploy

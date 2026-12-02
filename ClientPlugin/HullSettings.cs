@@ -293,9 +293,10 @@ public sealed class HullSettings
 /// <summary>Reads and writes the ini. [Theme Name] sections hold custom themes.</summary>
 public static class HullSettingsStore
 {
-    public static string DefaultFolder(string userDataPath = null)
+    /// <summary>The plugin's folder under the game's user data folder (MyFileSystem.UserDataPath, so -appdata is respected).</summary>
+    public static string DefaultFolder(string userDataPath)
     {
-        userDataPath = userDataPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SpaceEngineers");
+        if (string.IsNullOrEmpty(userDataPath)) throw new InvalidOperationException("the game's user data folder isn't known yet");
         string folder = Path.Combine(userDataPath, "Storage", Plugin.Id);
         // the plugin was named Damage Control: carry its settings, baselines and saved pictures over, once
         try

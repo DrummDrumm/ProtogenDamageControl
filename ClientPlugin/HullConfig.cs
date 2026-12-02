@@ -21,8 +21,7 @@ internal static class HullConfig
     public static HullSettings Current { get { EnsureLoaded(); return current; } }
     public static HudTheme Theme { get { EnsureLoaded(); return theme; } }
 
-    private static string UserData => string.IsNullOrEmpty(MyFileSystem.UserDataPath) ? null : MyFileSystem.UserDataPath;
-    public static string Folder => HullSettingsStore.DefaultFolder(UserData);
+    public static string Folder => HullSettingsStore.DefaultFolder(MyFileSystem.UserDataPath);
     public static string FilePath => Path.Combine(Folder, HullSettings.FileName);
     public static string ImagesFolder => Path.Combine(Folder, HullSettings.ImagesFolder);
     public static string ShipsFolder => Path.Combine(ImagesFolder, "Ships");

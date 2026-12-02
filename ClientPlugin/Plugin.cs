@@ -54,6 +54,7 @@ public class Plugin : IPlugin
     {
         PanelMouse.Dispose();
         try { harmony?.UnpatchAll(Id); } catch { }
+        LcdTextureGuard.Remove();
         try { SecondScreen.Reset(); } catch { }
         try { HullMonitor.Reset(); } catch { }
     }

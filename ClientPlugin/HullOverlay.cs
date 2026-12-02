@@ -208,6 +208,8 @@ public class HullSession : MySessionComponentBase
         SecondScreen.Reset();
         HullMonitor.Reset();
         HullOverlay.Suspended = false;
+        // the block models read and what is kept on the card: not on the game thread, a drawing may still hold the card
+        System.Threading.Tasks.Task.Run(() => { try { MwmMesh.ClearCache(); HullDraw.Retry(); } catch { } });
         base.UnloadData();
     }
 
@@ -462,7 +464,7 @@ public class HullSession : MySessionComponentBase
                 Say("Settings read again from " + HullConfig.FilePath + ".");
                 break;
             default:
-                Say(Prefix + " settings | help | screen (the panels on a second screen) | reset (the ship as it is now counts as whole) | clear (empty the damage log) | spin | one | two | minimal | style <name> | wireframe | model | lines | blend | outline | xray | bold | plates | glow | streak | show <kinds> | pictures <sides> | theme <name> | move | key | on | off | reload. Now: " +
+                Say(Prefix + " settings | help | screen (the panels on a second screen) | reset (the ship as it is now counts as whole) | clear (empty the damage log) | spin | one | two | minimal | style <name> | lines | blend | xray | glow | streak | snapshot | theme <name> | move | key | on | off | reload. Now: " +
                     (cur.Enabled ? "on" : "off") + ", " + (cur.Spin ? "turning" : "still") + ", " + cur.ShipLook + ", style " + cur.Style + ", theme " + HullConfig.Theme.Name + ".");
                 break;
         }
