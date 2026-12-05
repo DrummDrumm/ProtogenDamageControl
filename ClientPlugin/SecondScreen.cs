@@ -107,7 +107,9 @@ internal static class SecondScreen
             if (scr == null) foreach (var a in all) if (!a.Primary) { scr = a; break; }
             scr ??= Screen.PrimaryScreen;
             ScreenWindow.Log = Plugin.Log.Throttled;
-            win = ScreenWindow.Start(scr.Bounds, !scr.Primary);
+            // as it was last: filling the monitor or a normal window (the first time: a window on the main monitor, filling any other)
+            bool full = s.SecondScreenMode == "full" || (s.SecondScreenMode != "window" && !scr.Primary);
+            win = ScreenWindow.Start(scr.Bounds, full, s.SecondScreenWindow);
             if (win == null) { Plugin.Log.Write("second screen: the window didn't start"); return; }
             lastKey = null; lastFrame = 0; nextPoll = 0;
             measurer ??= new GdiPainter();
@@ -184,6 +186,7 @@ internal static class SecondScreen
         try
         {
             sharing = false;
+            RememberWindow(s);
             if (!win.Full) { Note(null); Host(null, default); Remember(s); return; }
             var all = Screen.AllScreens;
             var scr = Find(all, win.Display) ?? Screen.PrimaryScreen;
@@ -229,6 +232,14 @@ internal static class SecondScreen
         if (string.IsNullOrEmpty(d) || d == s.SecondScreenLast) return;
         try { if (Screen.AllScreens.Length < 2) return; } catch { return; }
         HullConfig.Change(x => x.SecondScreenLast = d);
+    }
+
+    /// <summary>Filling a monitor or a normal window, and where the normal window stands: kept too.</summary>
+    private static void RememberWindow(HullSettings s)
+    {
+        string mode = win.Full ? "full" : "window", at = win.Windowed;
+        if (mode == s.SecondScreenMode && (at.Length == 0 || at == s.SecondScreenWindow)) return;
+        HullConfig.Change(x => { x.SecondScreenMode = mode; if (at.Length > 0) x.SecondScreenWindow = at; });
     }
 
     private static void Record(HullSettings s, double now)

@@ -24,8 +24,9 @@ internal sealed class ScreenWindow : Form
     private volatile int width, height;
     private volatile bool gone, full;
     private volatile string display = "";
-    private Rectangle place;
-    private bool placing;
+    private Rectangle place, normal;
+    private bool placing, maximized;
+    private volatile string windowed = "";
 
     /// <summary>The window's drawing area (px), for the game thread.</summary>
     public int ClientW => width;
@@ -36,12 +37,25 @@ internal sealed class ScreenWindow : Form
     public bool Gone => gone;
     /// <summary>Without a border, in the place it was given (false: a normal window, where you put it).</summary>
     public bool Full => full;
+    /// <summary>Where it stands as a normal window, to keep in the settings: "x,y,w,h,max" (empty until it has been one).</summary>
+    public string Windowed => windowed;
+
+    /// <summary>Reads <see cref="Windowed"/> back.</summary>
+    public static bool ParseWindowed(string text, out Rectangle r, out bool max)
+    {
+        r = default; max = false;
+        var p = (text ?? "").Split(',');
+        if (p.Length < 4 || !int.TryParse(p[0], out int x) || !int.TryParse(p[1], out int y) || !int.TryParse(p[2], out int w) || !int.TryParse(p[3], out int h) || w < 100 || h < 80) return false;
+        r = new Rectangle(x, y, w, h); max = p.Length > 4 && p[4] == "1";
+        return true;
+    }
 
     public static Action<string> Log = s => { };
 
-    private ScreenWindow(Rectangle place, bool full)
+    private ScreenWindow(Rectangle place, bool full, string windowedAt)
     {
         this.place = place;
+        if (ParseWindowed(windowedAt, out normal, out maximized)) windowed = windowedAt;
         for (int i = 0; i < 3; i++) free.Enqueue(new FrameList());
         painter.Log = s => Log(s);
         Text = "Damage Control";
@@ -60,13 +74,25 @@ internal sealed class ScreenWindow : Form
         placing = true;
         try
         {
-            if (wantFull) { FormBorderStyle = FormBorderStyle.None; Bounds = place; }
+            if (wantFull) { WindowState = FormWindowState.Normal; FormBorderStyle = FormBorderStyle.None; Bounds = place; }
             else
             {
                 var s = Screen.FromRectangle(place).WorkingArea;
                 FormBorderStyle = FormBorderStyle.Sizable;
                 int w = Math.Min(900, s.Width - 80), h = Math.Min(700, s.Height - 80);
-                Bounds = new Rectangle(s.X + (s.Width - w) / 2, s.Y + (s.Height - h) / 2, w, h);
+                var b = new Rectangle(s.X + (s.Width - w) / 2, s.Y + (s.Height - h) / 2, w, h);
+                if (normal.Width > 0)
+                {
+                    // where it last stood as a normal window, if that is still on this monitor; else that size, centred here
+                    w = Math.Min(normal.Width, s.Width); h = Math.Min(normal.Height, s.Height);
+                    var t = Rectangle.Intersect(normal, s);
+                    b = Screen.FromRectangle(normal).DeviceName == Screen.FromRectangle(place).DeviceName && t.Width >= 100 && t.Height >= 60
+                        ? new Rectangle(normal.X, normal.Y, w, h)
+                        : new Rectangle(s.X + (s.Width - w) / 2, s.Y + (s.Height - h) / 2, w, h);
+                }
+                bool max = maximized;
+                Bounds = b;
+                if (max) WindowState = FormWindowState.Maximized;
             }
         }
         finally { placing = false; }
@@ -84,6 +110,10 @@ internal sealed class ScreenWindow : Form
         {
             if (placing || WindowState == FormWindowState.Minimized) return;
             display = Screen.FromRectangle(Bounds).DeviceName;
+            if (full) return;
+            maximized = WindowState == FormWindowState.Maximized;
+            if (!maximized) normal = Bounds;
+            if (normal.Width > 0) windowed = normal.X + "," + normal.Y + "," + normal.Width + "," + normal.Height + "," + (maximized ? "1" : "0");
         }
         catch { }
     }
@@ -171,7 +201,7 @@ internal sealed class ScreenWindow : Form
     }
 
     /// <summary>Starts a window on its own thread (its message loop); returns it once its handle exists, or null.</summary>
-    public static ScreenWindow Start(Rectangle place, bool full)
+    public static ScreenWindow Start(Rectangle place, bool full, string windowedAt = "")
     {
         ScreenWindow w = null;
         var made = new ManualResetEventSlim(); // not disposed: the window's thread may still set it
@@ -179,7 +209,7 @@ internal sealed class ScreenWindow : Form
         {
             try
             {
-                w = new ScreenWindow(place, full);
+                w = new ScreenWindow(place, full, windowedAt);
                 w.HandleCreated += (s, e) => made.Set();
                 w.Show();
                 made.Set();

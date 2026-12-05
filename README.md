@@ -14,7 +14,7 @@ It only reads your own grid, which is already on your PC. It shows nothing the g
 
 The line art is drawn on the graphics card, on a device of the plugin's own: a whole turning set in a second or two, where the processor takes up to a minute. `/hull gpu on|off` switches the card on and off (off, or if the card can't, the processor draws instead), and `/hull gputest` times a whole set both ways. How it works and what was measured: [docs/gpu-drawing.md](docs/gpu-drawing.md).
 
-**Status: 0.1.0, an early version.** It builds for net48 and net10.0 and is in use under Pulsar on .NET 10 on one PC with one graphics card. Other cards and the net48 build are untested.
+**Status: 0.1.1, an early version.** It builds for net48 and net10.0 and is in use under Pulsar on .NET 10 on one PC with one graphics card. Other cards and the net48 build are untested.
 
 ## Use
 - Sit in a cockpit and the panel shows up. With the defaults, the hull and the damage log share one **Damage Control** panel in the top right.
@@ -77,6 +77,7 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 
 - **Screen** picks the monitor. Auto uses the one the window was last on, else the first that isn't the main one. With only one monitor it opens as a normal window.
 - Double-click the window to switch between filling the screen and a normal window you can move and size. Clicking it never takes the keyboard or mouse from the game.
+- It opens the way you left it: on the same monitor, filling the screen or as a normal window, and a normal window at the same place and size (maximised too). A monitor picked under **Screen** wins over the last one it was on.
 - While the window is open the panels leave the HUD, unless **On the HUD too** is ticked.
 - The window closes with the world and comes back with the next one. Closing it yourself turns the setting off.
 - **Share the screen** puts the panels on the same monitor as the SDX2 System Map's own second-screen window: left, right, above or below the map, taking 10 to 70 percent of the monitor. The map makes room for them, and the panels go to the monitor the map is on. While the map's window isn't open, or isn't filling its screen, the panels fill the whole monitor. This needs a System Map build that knows about sharing; with an older one the two windows overlap.

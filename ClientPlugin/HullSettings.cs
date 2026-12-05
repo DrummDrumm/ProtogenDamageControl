@@ -95,6 +95,10 @@ public sealed class HullSettings
     public int SecondScreenMonitor;
     /// <summary>The monitor it was last on (its Windows device name).</summary>
     public string SecondScreenLast = "";
+    /// <summary>How the window last was: "full" (filling its monitor), "window" (a normal window), or empty (never opened).</summary>
+    public string SecondScreenMode = "";
+    /// <summary>Where it last stood as a normal window: "x,y,w,h,max" (max 1 = maximised).</summary>
+    public string SecondScreenWindow = "";
     /// <summary>Share the monitor with the System Map's second-screen window: off, or the side this window takes
     /// (left, right, top, bottom), and how much of the monitor (percent).</summary>
     public string SecondScreenShare = "off";
@@ -227,6 +231,8 @@ public sealed class HullSettings
         SecondScreenSharePercent = Math.Max(10, Math.Min(70, SecondScreenSharePercent));
         SecondScreenMonitor = Math.Max(0, Math.Min(16, SecondScreenMonitor));
         SecondScreenLast = SecondScreenLast ?? "";
+        SecondScreenMode = SecondScreenMode == "full" || SecondScreenMode == "window" ? SecondScreenMode : "";
+        SecondScreenWindow = SecondScreenWindow ?? "";
         LogLines = Math.Max(0, Math.Min(10, LogLines));
         Wireframe = true;
         StatusBoard = (StatusBoard ?? "").Trim().ToLowerInvariant();
@@ -396,6 +402,8 @@ public static class HullSettingsStore
             case "SecondScreen": s.SecondScreen = Bool(v, s.SecondScreen); break;
             case "SecondScreenMonitor": s.SecondScreenMonitor = (int)Float(v, s.SecondScreenMonitor); break;
             case "SecondScreenLast": s.SecondScreenLast = v; break;
+            case "SecondScreenMode": s.SecondScreenMode = v; break;
+            case "SecondScreenWindow": s.SecondScreenWindow = v; break;
             case "SecondScreenShare": s.SecondScreenShare = v; break;
             case "SecondScreenSharePercent": s.SecondScreenSharePercent = (int)Float(v, s.SecondScreenSharePercent); break;
             case "SecondScreenHud": s.SecondScreenHud = Bool(v, s.SecondScreenHud); break;
@@ -470,6 +478,8 @@ public static class HullSettingsStore
         W(sb, "SecondScreen", s.SecondScreen);
         W(sb, "SecondScreenMonitor", s.SecondScreenMonitor);
         W(sb, "SecondScreenLast", s.SecondScreenLast);
+        W(sb, "SecondScreenMode", s.SecondScreenMode);
+        W(sb, "SecondScreenWindow", s.SecondScreenWindow);
         W(sb, "SecondScreenShare", s.SecondScreenShare);
         W(sb, "SecondScreenSharePercent", s.SecondScreenSharePercent);
         W(sb, "SecondScreenHud", s.SecondScreenHud);
