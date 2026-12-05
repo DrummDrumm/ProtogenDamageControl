@@ -262,7 +262,15 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
   </ItemGroup>
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+  <!-- Linux has neither: there Pulsar defines LINUX and the window is left out (SecondScreen.Available).
+       -p:LinuxBuild=true builds that way on Windows, to check the plugin compiles without WinForms. -->
+  <PropertyGroup>
+    <LinuxBuild Condition="'$(LinuxBuild)' == '' And !$([MSBuild]::IsOSPlatform('Windows'))">true</LinuxBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(LinuxBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' And '$(LinuxBuild)' != 'true'">
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
   </ItemGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">

@@ -84,6 +84,8 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 
 The window is drawn outside the game (Windows GDI+), on its own thread, from a list the game thread records only when something on the panels changed.
 
+The window needs Windows. On Linux (Pulsar's native build) it is left out: the Screen tab and `/hull screen` say so, and the HUD panels and the LCD apps are unchanged.
+
 ## Status board
 An optional row of icons, one for each critical system the ship was built with: drives, RCS (thrusters and gyros), power, tanks, helm, weapons and hull. The colours are the same in every theme:
 

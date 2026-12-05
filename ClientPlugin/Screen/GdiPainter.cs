@@ -1,3 +1,5 @@
+// Windows only (WinForms / GDI+): Pulsar defines LINUX on Linux, where these libraries are not there.
+#if !LINUX
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -219,3 +221,4 @@ internal sealed class GdiPainter : IDisposable
         measureG?.Dispose(); measureBitmap?.Dispose();
     }
 }
+#endif

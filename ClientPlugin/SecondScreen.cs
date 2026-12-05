@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Text;
+#if !LINUX
+using System.Drawing;
 using System.Windows.Forms;
+#endif
 using Sandbox.Game.World;
 
 namespace ProtogenHullView;
@@ -11,6 +13,8 @@ namespace ProtogenHullView;
 /// The panels on a second screen (setting "On a second screen", /hull screen): a window of its own
 /// (<see cref="ScreenWindow"/>) showing the same panels as the HUD, as large as they fit. The game thread records them
 /// here, only when something they show changed; the window plays them back on its own thread.
+/// Windows only: on Linux (Pulsar defines LINUX) there is no WinForms, so the window parts are left out and
+/// <see cref="Available"/> is false.
 /// Sharing with the System Map: the two plugins don't know each other's code. Each leaves a short note in the process
 /// (AppDomain data): this one says which monitor and how wide a strip it wants, the map says which monitor its own
 /// second-screen window fills. The map then leaves the strip free and this window stands in it.
@@ -25,22 +29,35 @@ internal static class SecondScreen
     /// bottom of a tall place or the right of a wide one. This window keeps the rest.
     /// </summary>
     public const string HostNote = "Protogen.SecondScreen.Host", GuestNote = "Protogen.SecondScreen.Guest";
-    private const double FrameTime = 1 / 20.0;
-
-    private static ScreenWindow win;
     private static readonly PanelRenderer renderer = new PanelRenderer(HudTheme.Presets()[0]);
+
+    public static readonly string[] Shares = { "off", "left", "right", "top", "bottom" };
+    public static readonly string[] ShareLabels = { "Off (the whole screen)", "Left of the map", "Right of the map", "Above the map", "Below the map" };
+
+    /// <summary>The panels are on the second screen and the setting leaves them off the HUD.</summary>
+    public static bool HidesHud => IsOpen && !HullConfig.Current.SecondScreenHud;
+
+#if LINUX
+    /// <summary>The window is WinForms / GDI+, which Linux doesn't have: there the panels stay on the HUD and the LCDs.</summary>
+    public static readonly bool Available = false;
+    public const string Unavailable = "not available on Linux (the window needs Windows)";
+    public static bool IsOpen => false;
+    public static string State => Unavailable;
+    public static void Set(bool on) { }
+    public static List<string> ScreenNames() => new List<string> { "Not available on Linux" };
+    public static void Reset() { }
+    public static void Update() { }
+#else
+    public static readonly bool Available = true;
+    public const string Unavailable = "";
+    private const double FrameTime = 1 / 20.0;
+    private static ScreenWindow win;
     private static GdiPainter measurer;
     private static bool closedHere, opening, sharing;
     private static double nextPoll, lastFrame;
     private static string lastKey;
 
     public static bool IsOpen => win != null && !win.Gone;
-
-    /// <summary>The panels are on the second screen and the setting leaves them off the HUD.</summary>
-    public static bool HidesHud => IsOpen && !HullConfig.Current.SecondScreenHud;
-
-    public static readonly string[] Shares = { "off", "left", "right", "top", "bottom" };
-    public static readonly string[] ShareLabels = { "Off (the whole screen)", "Left of the map", "Right of the map", "Above the map", "Below the map" };
 
     /// <summary>The setting / command: open or close it (saved, so it comes back with the next world).</summary>
     public static void Set(bool on)
@@ -214,6 +231,28 @@ internal static class SecondScreen
         HullConfig.Change(x => x.SecondScreenLast = d);
     }
 
+    private static void Record(HullSettings s, double now)
+    {
+        int w = win.ClientW, h = win.ClientH;
+        string message = Gather(s, out var panels);
+        string k = w + "x" + h + "|" + KeyOf(panels, message);
+        if (k == lastKey) return;
+        var list = win.TakeFree();
+        if (list == null) return; // the window is still drawing the last one
+        lastKey = k; lastFrame = now;
+        list.Clear(w, h);
+        list.Measure = measurer.TextWidth;
+        list.Resolve = Resolve;
+        try
+        {
+            if (message != null) ScreenLayout.Message(list, message);
+            else Compose(s, (r, widths) => ScreenLayout.Draw(list, r, panels, widths), panels);
+        }
+        catch (Exception e) { Plugin.Log.Throttled("second screen draw failed: " + e); }
+        win.Publish(list);
+    }
+#endif
+
     /// <summary>What there is to show: the panels, or (with none) the line to show instead.</summary>
     internal static string Gather(HullSettings s, out List<HudPanel> panels)
     {
@@ -249,27 +288,6 @@ internal static class SecondScreen
         foreach (var p in panels) widths.Add(PanelLayout.WidthOf(s.GetLayout(p.Key)));
         try { draw(renderer, widths); }
         finally { HullRenderer.Transparent = s.TransparentHud; renderer.PW = PanelRenderer.Width; }
-    }
-
-    private static void Record(HullSettings s, double now)
-    {
-        int w = win.ClientW, h = win.ClientH;
-        string message = Gather(s, out var panels);
-        string k = w + "x" + h + "|" + KeyOf(panels, message);
-        if (k == lastKey) return;
-        var list = win.TakeFree();
-        if (list == null) return; // the window is still drawing the last one
-        lastKey = k; lastFrame = now;
-        list.Clear(w, h);
-        list.Measure = measurer.TextWidth;
-        list.Resolve = Resolve;
-        try
-        {
-            if (message != null) ScreenLayout.Message(list, message);
-            else Compose(s, (r, widths) => ScreenLayout.Draw(list, r, panels, widths), panels);
-        }
-        catch (Exception e) { Plugin.Log.Throttled("second screen draw failed: " + e); }
-        win.Publish(list);
     }
 
     internal static (string, float) Resolve(string name)

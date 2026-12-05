@@ -394,6 +394,7 @@ public class HullSession : MySessionComponentBase
                 // /hull screen [on|off] | share off|left|right|top|bottom [percent] | hud [on|off] | monitor <n>
                 string arg = parts.Length > 2 ? parts[2].ToLowerInvariant() : "";
                 string arg2 = parts.Length > 3 ? parts[3].ToLowerInvariant() : "";
+                if (!SecondScreen.Available) { Say("Second screen: " + SecondScreen.Unavailable + "."); break; }
                 if (arg == "on" || arg == "off") SecondScreen.Set(arg == "on");
                 else if (arg == "share")
                 {

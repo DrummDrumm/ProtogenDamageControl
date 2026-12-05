@@ -332,6 +332,12 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     private void ScreenPage(float top, float leftL, float leftC, float rightL)
     {
         var s = HullConfig.Current;
+        if (!SecondScreen.Available)
+        {
+            Controls.Add(new MyGuiControlLabel(new Vector2(leftL, top + 0.02f), text: "The second-screen window is " + SecondScreen.Unavailable + ". The panels stay on the HUD and the LCDs.", textScale: 0.7f,
+                originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER) { ColorMask = new Vector4(0.75f, 0.75f, 0.75f, 1) });
+            return;
+        }
         Column(leftL, leftC, top);
         Section("SECOND SCREEN");
         Check("On a second screen", "Show the panels in a window of their own on another monitor, as large as they fit (/hull screen). With one monitor it is a normal window. " +

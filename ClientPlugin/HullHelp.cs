@@ -26,7 +26,8 @@ public static class HullHelp
             "- While the window is open the panels leave the HUD, unless On the HUD too is ticked (/hull screen hud).\n" +
             "- Share the screen puts the panels beside the SDX2 System Map's own second-screen window, on the same monitor: left, right, above or below the map, taking the share you set " +
             "(/hull screen share right 30). The map makes room; while its window isn't open the panels fill the whole screen.\n" +
-            "- The window closes with the world and comes back with the next one. Closing it yourself turns the setting off."),
+            "- The window closes with the world and comes back with the next one. Closing it yourself turns the setting off.\n" +
+            "- The window needs Windows. On Linux it is left out; the HUD panels and the LCD apps work the same."),
 
         ("STATUS BOARD",
             "A row of icons, one for each critical system the ship was built with: drives, RCS (thrusters and gyros), power, tanks, helm, weapons and hull.\n" +
