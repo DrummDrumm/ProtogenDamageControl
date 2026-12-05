@@ -204,7 +204,7 @@ Ini key: `[Hull] ShipLook=blend`. A new look redraws the pictures once.
 Built in: Amber, Cyan, Classic, Phosphor, Mono, UNN, MCRN, OPA, Corporate (each of those four with an Alt), Tactical and Tactical (Alt), which come with noise backgrounds, and six templates in the SDX2 System Map's colours: Map Classic, Map Tachi, Map UNN, Map Belter, Map Protogen and Map OPA. Custom themes go in `[Theme …]` sections of the ini.
 
 ## Files
-Everything is in `%AppData%\SpaceEngineers\Storage\ProtogenDamageControl\`:
+Everything is in `Storage\ProtogenDamageControl\` under the game's user data folder (normally `%AppData%\SpaceEngineers`; with `-appdata`, the folder you gave):
 - `ProtogenHullView.ini` holds the settings:
   - `[General]`: Enabled, Theme, ToggleKey, HideWithGameHud, ShowInFirstPerson, ShowOnFoot, ShowOnFootRange
   - `[Hull]`: Combined, Minimal, ShipOnly, StatusBoard, StatusStyle, Background, BackgroundStrength, InfoBackground, InfoBackgroundStrength, HullBar, DamageLines, LogLines, Pictures, ShipLook, Labels, OutlineDrives, Spin, Yaw, TurnAxis, TurnTilt, ClassFootnote, TransparentHud, LcdApps, TransparentLcd, LcdView1 to LcdView4
