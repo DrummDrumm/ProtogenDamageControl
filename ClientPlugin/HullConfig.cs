@@ -76,6 +76,17 @@ internal static class HullConfig
         Applied();
     }
 
+    /// <summary>Keeps something that isn't a display setting (where a window stands): saved, with nothing redrawn.</summary>
+    public static void Keep(Action<HullSettings> change)
+    {
+        EnsureLoaded();
+        var s = current.Copy();
+        change(s);
+        s.Normalize();
+        current = s;
+        Save();
+    }
+
     private static void Save()
     {
         try

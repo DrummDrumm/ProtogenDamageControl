@@ -53,7 +53,8 @@ internal static class SecondScreen
     private const double FrameTime = 1 / 20.0;
     private static ScreenWindow win;
     private static GdiPainter measurer;
-    private static bool closedHere, opening, sharing;
+    private static bool closedHere, opening, sharing, modeForced;
+    private static string seenAt = "";
     private static double nextPoll, lastFrame;
     private static string lastKey;
 
@@ -107,8 +108,13 @@ internal static class SecondScreen
             if (scr == null) foreach (var a in all) if (!a.Primary) { scr = a; break; }
             scr ??= Screen.PrimaryScreen;
             ScreenWindow.Log = Plugin.Log.Throttled;
-            // as it was last: filling the monitor or a normal window (the first time: a window on the main monitor, filling any other)
-            bool full = s.SecondScreenMode == "full" || (s.SecondScreenMode != "window" && !scr.Primary);
+            // as it was last: filling the monitor or a normal window (the first time: a window on the main monitor, filling any other).
+            // With one monitor it is always a normal window: borderless it would cover the game. The saved mode is kept for
+            // when the other monitor is back (modeForced), unless the player fills the screen themselves.
+            bool wantFull = s.SecondScreenMode == "full" || (s.SecondScreenMode != "window" && !scr.Primary);
+            bool full = wantFull && all.Length > 1;
+            modeForced = wantFull && !full;
+            seenAt = s.SecondScreenWindow;
             win = ScreenWindow.Start(scr.Bounds, full, s.SecondScreenWindow);
             if (win == null) { Plugin.Log.Write("second screen: the window didn't start"); return; }
             lastKey = null; lastFrame = 0; nextPoll = 0;
@@ -127,6 +133,7 @@ internal static class SecondScreen
 
     private static void Close()
     {
+        if (win != null) try { RememberWindow(HullConfig.Current, true); } catch { }
         win?.CloseSoon();
         win = null;
         sharing = false;
@@ -170,6 +177,7 @@ internal static class SecondScreen
         if (win.Gone)
         {
             // closed with its own close button (or Alt+F4): the setting goes off
+            try { RememberWindow(s, true); } catch { }
             win = null; sharing = false; Note(null); Host(null, default);
             HullConfig.Change(x => x.SecondScreen = false);
             return;
@@ -234,12 +242,20 @@ internal static class SecondScreen
         HullConfig.Change(x => x.SecondScreenLast = d);
     }
 
-    /// <summary>Filling a monitor or a normal window, and where the normal window stands: kept too.</summary>
-    private static void RememberWindow(HullSettings s)
+    /// <summary>
+    /// Filling a monitor or a normal window, and where the normal window stands: kept too. The place is saved once it
+    /// has stood still for one poll (or as the window closes), not while it is being dragged, and with nothing redrawn:
+    /// it isn't a display setting.
+    /// </summary>
+    private static void RememberWindow(HullSettings s, bool closing = false)
     {
-        string mode = win.Full ? "full" : "window", at = win.Windowed;
-        if (mode == s.SecondScreenMode && (at.Length == 0 || at == s.SecondScreenWindow)) return;
-        HullConfig.Change(x => { x.SecondScreenMode = mode; if (at.Length > 0) x.SecondScreenWindow = at; });
+        if (win.Full) modeForced = false; // filled by hand: that is the mode now
+        string mode = modeForced ? s.SecondScreenMode : win.Full ? "full" : "window", at = win.Windowed;
+        bool still = closing || at == seenAt;
+        seenAt = at;
+        if (at.Length == 0 || !still) at = s.SecondScreenWindow;
+        if (mode == s.SecondScreenMode && at == s.SecondScreenWindow) return;
+        HullConfig.Keep(x => { x.SecondScreenMode = mode; x.SecondScreenWindow = at; });
     }
 
     private static void Record(HullSettings s, double now)
