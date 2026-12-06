@@ -25,7 +25,7 @@ internal sealed class ScreenWindow : Form
     private volatile bool gone, full;
     private volatile string display = "";
     private Rectangle place, normal;
-    private bool placing, maximized;
+    private bool placing, maximized, maxHeld;
     private volatile string windowed = "";
 
     /// <summary>The window's drawing area (px), for the game thread.</summary>
@@ -90,9 +90,12 @@ internal sealed class ScreenWindow : Form
                         ? new Rectangle(normal.X, normal.Y, w, h)
                         : new Rectangle(s.X + (s.Width - w) / 2, s.Y + (s.Height - h) / 2, w, h);
                 }
-                bool max = maximized;
+                // maximised as it was left, but not with one monitor: it would cover the game. That is kept (maxHeld)
+                // for when the other monitor is back, unless the player maximises it themselves in the meantime.
+                bool max = maximized || maxHeld;
+                maxHeld = max && Screen.AllScreens.Length == 1;
                 Bounds = b;
-                if (max) WindowState = FormWindowState.Maximized;
+                if (max && !maxHeld) WindowState = FormWindowState.Maximized;
             }
         }
         finally { placing = false; }
@@ -112,8 +115,9 @@ internal sealed class ScreenWindow : Form
             display = Screen.FromRectangle(Bounds).DeviceName;
             if (full) return;
             maximized = WindowState == FormWindowState.Maximized;
+            if (maximized) maxHeld = false;
             if (!maximized) normal = Bounds;
-            if (normal.Width > 0) windowed = normal.X + "," + normal.Y + "," + normal.Width + "," + normal.Height + "," + (maximized ? "1" : "0");
+            if (normal.Width > 0) windowed = normal.X + "," + normal.Y + "," + normal.Width + "," + normal.Height + "," + (maximized || maxHeld ? "1" : "0");
         }
         catch { }
     }
