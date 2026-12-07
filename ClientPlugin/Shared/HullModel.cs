@@ -435,7 +435,8 @@ public sealed class HullTracker
         Add("HELM", b => b.Kind == HullKind.Control);
         Add("WEAPON", b => b.Kind == HullKind.Weapon);
         // what has no icon on the board (connectors, tools, conveyors and the rest) still counts as a fault above
-        Add("OTHER", b => b.Kind == HullKind.Connector || b.Kind == HullKind.Tool || b.Kind == HullKind.Other);
+        // (and a block with no terminal that has stopped working, a conveyor say: the Systems row counts it as off)
+        Add("OTHER", b => b.Kind == HullKind.Connector || b.Kind == HullKind.Tool || b.Kind == HullKind.Other || (b.Kind == HullKind.Armor && b.Offline));
         return list;
     }
 
