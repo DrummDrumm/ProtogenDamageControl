@@ -19,8 +19,24 @@ internal static class HullOverlay
     private sealed class Cached
     {
         public readonly HudCanvas Canvas = new HudCanvas();
-        public string Key;
+        public PanelKey Key;
+        public bool Made;
         public float W, H;
+    }
+
+    /// <summary>What a recorded panel was made for. Compared field by field every frame, so nothing is built to compare.</summary>
+    private struct PanelKey
+    {
+        public HudPanel Panel;
+        public string Footnote;
+        public float Width, FreeHeight;
+        public int Version, Scale, ScreenW, ScreenH, Hull, Frame, Schematic;
+        public bool Stale, HasHull;
+
+        public bool Same(in PanelKey o) =>
+            ReferenceEquals(Panel, o.Panel) && Width == o.Width && FreeHeight == o.FreeHeight && Version == o.Version && Scale == o.Scale &&
+            ScreenW == o.ScreenW && ScreenH == o.ScreenH && Stale == o.Stale && HasHull == o.HasHull && Hull == o.Hull && Frame == o.Frame &&
+            Schematic == o.Schematic && string.Equals(Footnote, o.Footnote, StringComparison.Ordinal);
     }
 
     private static readonly Dictionary<string, Cached> cache = new Dictionary<string, Cached>(StringComparer.OrdinalIgnoreCase);
@@ -153,12 +169,18 @@ internal static class HullOverlay
         var screen = MyGuiManager.GetSafeFullscreenRectangle();
         float k = K(l);
         float pw = PanelLayout.WidthOf(l);
-        string key = pw + "|" + HullConfig.Version + "|" + k.ToString("0.###") + "|" + screen.Width + "x" + screen.Height + "|" + p.Stale + "|" + p.GetHashCode() + "|" + p.Footnote + "|" + p.FreeHeight + "|" +
-                     (p.Hull == null ? "" : p.Hull.Stamp + ":" + HullRenderer.TurnFrame(ShipSchematic.Current)) + "|" + (ShipSchematic.Current?.Stamp ?? 0);
+        var key = new PanelKey
+        {
+            Panel = p, Footnote = p.Footnote, Width = pw, FreeHeight = p.FreeHeight, Version = HullConfig.Version,
+            Scale = (int)Math.Round(k * 1000), ScreenW = (int)screen.Width, ScreenH = (int)screen.Height, Stale = p.Stale,
+            HasHull = p.Hull != null, Hull = p.Hull?.Stamp ?? 0, Frame = p.Hull == null ? 0 : HullRenderer.TurnFrame(ShipSchematic.Current),
+            Schematic = ShipSchematic.Current?.Stamp ?? 0,
+        };
         if (!cache.TryGetValue(p.Key, out var c)) cache[p.Key] = c = new Cached();
-        if (c.Key != key)
+        if (!c.Made || !c.Key.Same(key))
         {
             c.Key = key;
+            c.Made = true;
             c.Canvas.Clear();
             renderer.Theme = HullConfig.Theme;
             renderer.K = k;
