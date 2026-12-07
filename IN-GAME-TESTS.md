@@ -5,3 +5,13 @@
 - [ ] Seated with the Damage Control panels up, hold Ctrl+Alt: drag a panel (it snaps as in /hull move), mouse wheel sizes it, Shift+wheel its width, right click hides it. It stays put after a restart.
 - [ ] With the Suit HUD on too and its panel overlapping one of these, one drag moves only one of them.
 - [ ] Settings window: *Mouse on panels: off* stops it; *Mouse key* binds a side mouse button for all the Protogen plugins.
+
+## Heavy damage (added 2026-12-07)
+
+- [ ] Grind or shoot off a few armour blocks: the marks and the log follow within a second or two, and the ship's picture stays as it was. About 15 s after the last block goes, the picture is drawn again without them.
+- [ ] Keep removing blocks for more than two minutes without a 15 s pause: the picture is still drawn again, about every two minutes.
+- [ ] Weld the blocks back: the marks clear, and the picture comes back after the same wait.
+- [ ] Lose a thruster, then a ship core (SDX2): drives against RCS on the status board and the ship class still come out right.
+- [ ] More than 40 faults on one picture (a big hole): the marks show as a few lit areas with one line round each, in every style, on the HUD, an LCD and the second screen. With fewer, each block has its own box as before.
+- [ ] Merge a second grid on, then split it off (merge block or connector lock is not enough): the block count on the Hull intact bar matches the grid's.
+- [ ] /hull reset while damaged: nothing counts as lost afterwards.

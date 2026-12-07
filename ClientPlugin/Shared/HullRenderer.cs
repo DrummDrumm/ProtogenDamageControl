@@ -312,6 +312,8 @@ public static partial class HullRenderer
         }
     }
 
+    private static readonly System.Collections.Generic.List<(float X, float Y, float W, float H, HullState S)> none = new System.Collections.Generic.List<(float, float, float, float, HullState)>();
+
     private static void PictureOnly(ICanvas c, HudTheme t, string img, System.Collections.Generic.List<(float X, float Y, float W, float H, HullState S)> marks,
                                 ShipSchematic.View view, string label, float x, float y, float w, float h, float k, float alpha)
     {
@@ -325,6 +327,12 @@ public static partial class HullRenderer
         if (img.Length > 0) c.Image(img, x, y, w, h, line.WithAlpha(0.95f * alpha));
         // faults: a lit box over the block, with a bright edge; small blocks get a minimum size so they show
         float min = 3 * k;
+        if (marks.Count > MarkMerge.Above)
+        {
+            // a badly hit ship: the marks as a few lit areas, each with one line round it
+            MarkMerge.Draw(c, MarkMerge.Merge(marks, w, h, min, 4 * k), s => HullTracker.Color(t, s), x, y, w, h, Math.Max(1, 0.7f * k), 0.28f * alpha, 0.95f * alpha);
+            marks = none;
+        }
         foreach (var m in marks)
         {
             var col = HullTracker.Color(t, m.S);

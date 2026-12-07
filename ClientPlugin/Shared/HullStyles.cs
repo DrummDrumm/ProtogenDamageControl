@@ -301,7 +301,9 @@ public static partial class HullRenderer
     {
         var fill = view?.Fill;
         bool hasFill = fill != null && fill.Count > 0;
-        var clusters = Clusters(marks, x, y, w, h, k);
+        // a badly hit ship: the marks as a few lit areas (and the clusters worked out from those, not from every block)
+        var merged = marks.Count > MarkMerge.Above ? MarkMerge.Merge(marks, w, h, 3 * k, 4 * k) : null;
+        var clusters = Clusters(merged != null ? MarkMerge.Fills(merged) : marks, x, y, w, h, k);
 
         // the hull, shaded where the blocks are
         if (hasFill && pal.FillA > 0)
@@ -338,7 +340,8 @@ public static partial class HullRenderer
             case ShipStyle.Scan:
             {
                 // the hit blocks lit red, then rings round the worst places
-                foreach (var m in marks)
+                if (merged != null) MarkMerge.Draw(c, merged, Mark, x, y, w, h, e, 0.6f * alpha, 0);
+                else foreach (var m in marks)
                 {
                     float mw = Math.Max(min, m.W * w), mh = Math.Max(min, m.H * h);
                     c.Rect(x + m.X * w + (m.W * w - mw) / 2, y + m.Y * h + (m.H * h - mh) / 2, mw, mh, Mark(m.S).WithAlpha(0.6f * alpha));
@@ -365,7 +368,8 @@ public static partial class HullRenderer
             default:
             {
                 // Blueprint, Tactical, Radar: the block outlined in the fault's colour, lightly filled
-                foreach (var m in marks)
+                if (merged != null) MarkMerge.Draw(c, merged, Mark, x, y, w, h, e, 0.3f * alpha, 0.95f * alpha);
+                else foreach (var m in marks)
                 {
                     var col = Mark(m.S);
                     float mw = Math.Max(min, m.W * w), mh = Math.Max(min, m.H * h);

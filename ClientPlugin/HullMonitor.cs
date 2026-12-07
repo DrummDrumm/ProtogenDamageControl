@@ -40,12 +40,23 @@ internal static class HullMonitor
         public HullAxes Axes = new HullAxes();
         public FeedData Data;
         public int DataVersion = -1, ThemeVersion = -1, IdentityStamp = -1;
-        public Action<MySlimBlock> OnBlock, OnShape;
+        public Action<MySlimBlock> OnBlock, OnShape, OnAdded, OnRemoved;
         /// <summary>The last reading's blocks, by the game's block, kept while no block is added or removed: a reading
         /// after damage or welding then only updates their integrity (<see cref="Refresh"/>).</summary>
         public readonly Dictionary<MySlimBlock, HullBlock> Known = new Dictionary<MySlimBlock, HullBlock>();
+        /// <summary>Each kept block's part (what the pictures are drawn from), beside <see cref="Known"/>.</summary>
+        public readonly Dictionary<MySlimBlock, ShipPart> KnownParts = new Dictionary<MySlimBlock, ShipPart>();
         public List<HullBlock> Blocks;
         public bool Reshaped = true;
+        /// <summary>Blocks added or removed since the last reading (the game's events can come from any thread: locked).
+        /// The reading takes just these in or out (<see cref="Apply"/>); too many, or a kind the whole ship is
+        /// judged by, and every block is read anew.</summary>
+        public readonly List<(MySlimBlock Block, bool Added)> Changes = new List<(MySlimBlock, bool)>();
+        /// <summary>When a block was last added or removed (the pictures wait for the ship to stop changing), and
+        /// when the wait began.</summary>
+        public double LastReshape = double.MinValue, ReshapeSince = double.MinValue;
+        /// <summary>The pictures' shape has been worked out once.</summary>
+        public bool Shaped;
         public string CoreClass = "";
         // the wireframe pictures (made on a background thread when the ship's shape changes)
         public int Shape;
@@ -101,6 +112,14 @@ internal static class HullMonitor
 
     /// <summary>Seconds between redrawing the pictures while the ship is being built or broken up.</summary>
     private const double PictureGap = 10;
+    /// <summary>The pictures are drawn again once no block has been added or removed for this long (a ship coming
+    /// apart under fire isn't drawn anew, 48 angles and all, every few seconds: the marks show what is lost
+    /// meanwhile), or after PictureMaxWait of unbroken change.</summary>
+    private const double PictureQuiet = 15, PictureMaxWait = 120;
+    /// <summary>The other looks aren't drawn ahead until the ship has been left alone this long.</summary>
+    private const double AheadQuiet = 60;
+    /// <summary>More blocks than this added or removed between two readings: every block is read anew.</summary>
+    private const int MaxChanges = 512;
 
     private static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
     /// <summary>Seconds since the plugin loaded (the panel's own clock: spin, refresh gaps, time since a hit).</summary>
@@ -276,8 +295,10 @@ internal static class HullMonitor
         s = new Ship { Grid = grid };
         s.OnBlock = _ => s.Dirty = true;
         s.OnShape = _ => { s.Dirty = true; s.Reshaped = true; };
-        grid.OnBlockAdded += s.OnShape;
-        grid.OnBlockRemoved += s.OnShape;
+        s.OnAdded = b => Changed(s, b, true);
+        s.OnRemoved = b => Changed(s, b, false);
+        grid.OnBlockAdded += s.OnAdded;
+        grid.OnBlockRemoved += s.OnRemoved;
         grid.OnBlockIntegrityChanged += s.OnBlock;
         ships[grid.EntityId] = s;
         return s;
@@ -303,6 +324,13 @@ internal static class HullMonitor
         public bool Armor;
         public int Topology = -1;
         public string[] Plates;
+        /// <summary>What a terminal block of this kind counts as (before the ship's thrusters are split into drives and RCS).</summary>
+        public HullKind Kind = HullKind.Other;
+        /// <summary>The whole ship is judged by blocks of this kind (thrusters: drives against RCS; the ship core: its
+        /// class), so one added or removed means every block is read anew.</summary>
+        public bool Whole;
+        /// <summary>One of the SDX2 server's own blocks (a ship with any has a ship class, core or not).</summary>
+        public bool Sdx;
     }
 
     private static readonly Dictionary<MyCubeBlockDefinition, DefInfo> defs = new Dictionary<MyCubeBlockDefinition, DefInfo>();
@@ -324,6 +352,9 @@ internal static class HullMonitor
             Topology = armor ? (int)def.CubeDefinition.CubeTopology : -1,
             Plates = PlatesOf(def),
         };
+        d.Kind = HullTracker.KindOf(d.TypeId, d.Subtype, true);
+        d.Sdx = (d.Subtype ?? "").StartsWith("sdx_", StringComparison.OrdinalIgnoreCase);
+        d.Whole = d.Kind == HullKind.Drive || d.Kind == HullKind.Rcs || (d.Subtype ?? "").StartsWith("sdx_shipcore", StringComparison.OrdinalIgnoreCase);
         defs[def] = d;
         return d;
     }
@@ -386,39 +417,102 @@ internal static class HullMonitor
         return true;
     }
 
-    /// <summary>A full reading: every block and part made anew (the first time, and after a block is added or removed).</summary>
+    /// <summary>A block was added or removed: noted for the next reading.</summary>
+    private static void Changed(Ship s, MySlimBlock b, bool added)
+    {
+        lock (s.Changes)
+        {
+            if (b == null || s.Changes.Count >= MaxChanges) s.Reshaped = true;      // too many to follow one by one
+            else s.Changes.Add((b, added));
+        }
+        s.LastReshape = Now;
+        s.Dirty = true;
+    }
+
+    /// <summary>One block as the panels and the pictures know it.</summary>
+    private static HullBlock Make(Ship s, MySlimBlock b, DefInfo d, out ShipPart part)
+    {
+        var h = new HullBlock
+        {
+            Key = b.Min.X + "," + b.Min.Y + "," + b.Min.Z,
+            Kind = b.FatBlock is MyTerminalBlock ? d.Kind : HullKind.Armor,
+            X0 = b.Min.X, Y0 = b.Min.Y, Z0 = b.Min.Z, X1 = b.Max.X, Y1 = b.Max.Y, Z1 = b.Max.Z,
+            Icon = d.Icon
+        };
+        State(b, h, d);
+        part = new ShipPart
+        {
+            Box = h,
+            Fwd = dirs[(int)b.Orientation.Forward],
+            Up = dirs[(int)b.Orientation.Up],
+            Armor = d.Armor,
+            Model = d.Model,
+            Topology = d.Topology,
+            Plates = d.Plates,
+            Type = d.Type,
+            CellM = s.Grid.GridSize,
+        };
+        return h;
+    }
+
+    /// <summary>
+    /// Takes the blocks added and removed since the last reading in and out of the ones kept, so a ship losing blocks
+    /// isn't read whole each time. The lists are made anew (a drawing in the background may hold the old ones); the
+    /// blocks in them are kept. False when it can't be done this way (a thruster or a ship core among them, or the
+    /// result doesn't match the grid); a full reading follows.
+    /// </summary>
+    private static bool Apply(Ship s)
+    {
+        (MySlimBlock Block, bool Added)[] changes;
+        lock (s.Changes)
+        {
+            if (s.Changes.Count == 0) return true;
+            changes = s.Changes.ToArray();
+            s.Changes.Clear();
+        }
+        foreach (var (b, added) in changes)
+        {
+            // what is true now decides, not the order the events came in (a block can be removed and put back)
+            bool here = b.CubeGrid == s.Grid && s.Grid.GetCubeBlock(b.Position) == b;
+            bool known = s.Known.ContainsKey(b);
+            if (here == known) continue;
+            var d = InfoOf(b.BlockDefinition);
+            if (d.Whole || (here && d.Sdx && s.CoreClass.Length == 0)) return false;
+            if (here)
+            {
+                s.Known[b] = Make(s, b, d, out var part);
+                s.KnownParts[b] = part;
+            }
+            else
+            {
+                s.Known.Remove(b);
+                s.KnownParts.Remove(b);
+            }
+        }
+        if (s.Grid.GetBlocks().Count != s.Known.Count) return false;
+        s.Blocks = new List<HullBlock>(s.Known.Values);
+        s.Parts = new List<ShipPart>(s.KnownParts.Values);
+        return true;
+    }
+
+    /// <summary>A full reading: every block and part made anew (the first time, and when the blocks added or removed
+    /// can't be taken in one by one).</summary>
     private static void Rebuild(Ship s)
     {
         s.Reshaped = false;
+        lock (s.Changes) s.Changes.Clear();
         var set = s.Grid.GetBlocks();
         var blocks = new List<HullBlock>(set.Count);
         var parts = new List<ShipPart>(set.Count);
         s.Known.Clear();
+        s.KnownParts.Clear();
         foreach (var b in set)
         {
-            var d = InfoOf(b.BlockDefinition);
-            var h = new HullBlock
-            {
-                Key = b.Min.X + "," + b.Min.Y + "," + b.Min.Z,
-                Kind = b.FatBlock is MyTerminalBlock ? HullTracker.KindOf(d.TypeId, d.Subtype, true) : HullKind.Armor,
-                X0 = b.Min.X, Y0 = b.Min.Y, Z0 = b.Min.Z, X1 = b.Max.X, Y1 = b.Max.Y, Z1 = b.Max.Z,
-                Icon = d.Icon
-            };
-            State(b, h, d);
+            var h = Make(s, b, InfoOf(b.BlockDefinition), out var part);
             blocks.Add(h);
             s.Known[b] = h;
-            parts.Add(new ShipPart
-            {
-                Box = h,
-                Fwd = dirs[(int)b.Orientation.Forward],
-                Up = dirs[(int)b.Orientation.Up],
-                Armor = d.Armor,
-                Model = d.Model,
-                Topology = d.Topology,
-                Plates = d.Plates,
-                Type = d.Type,
-                CellM = s.Grid.GridSize,
-            });
+            parts.Add(part);
+            s.KnownParts[b] = part;
         }
         HullTracker.SplitThrusters(parts);
         s.Blocks = blocks;
@@ -429,7 +523,7 @@ internal static class HullMonitor
 
     private static void Read(Ship s)
     {
-        if (s.Reshaped || s.Blocks == null || !Refresh(s)) Rebuild(s);
+        if (s.Reshaped || s.Blocks == null || !Apply(s) || !Refresh(s)) Rebuild(s);
         var blocks = s.Blocks;
         // the server's ship class where its ship core mod is there, else what kind of grid it is
         string cls = s.CoreClass;
@@ -478,9 +572,16 @@ internal static class HullMonitor
         }
         if (s.Schematic != null) s.Schematic.CoreClass = ShipIdentity.CoreClass;
         string lookNow = HullConfig.Current.ShipLook ?? "";
-        if ((now >= s.NextPicture || lookNow != s.ShapeLook) && s.Parts.Count > 0)
+        // while blocks are still being added or removed the pictures on show stay up (the marks show what is lost)
+        bool settled = now - s.LastReshape >= PictureQuiet;
+        if (settled) s.ReshapeSince = double.MinValue;
+        else if (s.ReshapeSince == double.MinValue) s.ReshapeSince = now;
+        bool due = !s.Shaped || settled || now - s.ReshapeSince >= PictureMaxWait;
+        if (((now >= s.NextPicture && due) || lookNow != s.ShapeLook) && s.Parts.Count > 0)
         {
             s.ShapeLook = lookNow;
+            s.Shaped = true;
+            if (!settled) s.ReshapeSince = now;      // drawn part way through: the next waits its turn again
             s.NextPicture = now + PictureGap;      // the check itself waits, changed or not: it hashes every block
             var look = ShipWireframe.ParseLook(lookNow);
             int shape = ShipWireframe.ShapeWith(ShipWireframe.Shape(s.Parts.Select(p => p.Box), s.Axes, look, "none"), s.Parts);
@@ -701,13 +802,14 @@ internal static class HullMonitor
         double turnAxis = cfg.TurnRoll; double tilt = cfg.TurnTilt + (cfg.TurnLevel ? ShipWireframe.LevelTurn : 0);
         int key = ShipWireframe.TurnKey(s.Shape, turnAxis, tilt);
         if (!cfg.SaveAhead || s.Ahead != null || s.TurnBuild != null || s.StillBuild != null || s.Schematic == null || s.Parts.Count == 0 || s.AheadShape == key) return;
+        if (Busy(s)) return;      // not while the ship is being hit or rebuilt: those pictures would be for a shape about to change
         if (s.FramesShape != key) return;      // the pictures on show come first
         int now = s.Shape;
         s.AheadShape = key;
         var parts = s.Parts; var axes = s.Axes;
         string folder = HullConfig.ShipsFolder;
         var boxes = parts.Select(p => p.Box).ToList();
-        bool Stop() => s.Shape != now || s.TurnBuild != null || !HullConfig.Current.SaveAhead || s.Grid == null || s.Grid.MarkedForClose;
+        bool Stop() => s.Shape != now || s.TurnBuild != null || !HullConfig.Current.SaveAhead || s.Grid == null || s.Grid.MarkedForClose || Busy(s);
         s.Ahead = System.Threading.Tasks.Task.Run(() =>
         {
             try
@@ -716,9 +818,17 @@ internal static class HullMonitor
                 var all = ShipWireframe.LookGroups.SelectMany(g => g).ToArray();
                 var shapes = all.Select(l => ShipWireframe.TurnKey(ShipWireframe.ShapeWith(ShipWireframe.Shape(boxes, axes, l, "none"), parts), turnAxis, tilt)).ToArray();
                 MakeTurns(parts, axes, shapes, folder, all, turnAxis, tilt, 1, Stop);
+                if (s.Shape == now && Busy(s)) s.AheadShape = null;      // put off, not done: taken up again once the ship is left alone
             }
             catch (Exception e) { Plugin.Log.Throttled("Hull: couldn't save the other looks: " + e.Message); }
         });
+    }
+
+    /// <summary>The ship was hit, or had a block added or removed, in the last AheadQuiet seconds.</summary>
+    private static bool Busy(Ship s)
+    {
+        double now = Now;
+        return now - s.LastReshape < AheadQuiet || now - s.LastHit < AheadQuiet;
     }
 
     private static List<(ShipWireframe.Picture Pic, string Image)> MakeTurn(List<ShipPart> parts, HullAxes axes, int shape, string folder, ShipWireframe.Look look, string hi, double turnAxis, double tilt, int cores = 2, Func<bool> stop = null,
@@ -1012,8 +1122,8 @@ internal static class HullMonitor
             try
             {
                 if (s.Tracker.Baseline?.Changed == true) Save(s);
-                s.Grid.OnBlockAdded -= s.OnShape;
-                s.Grid.OnBlockRemoved -= s.OnShape;
+                s.Grid.OnBlockAdded -= s.OnAdded;
+                s.Grid.OnBlockRemoved -= s.OnRemoved;
                 s.Grid.OnBlockIntegrityChanged -= s.OnBlock;
             }
             catch { }

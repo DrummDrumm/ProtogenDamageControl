@@ -161,66 +161,46 @@ public sealed class HullView
     public int Stamp;
     /// <summary>The turn angle to draw at, radians. The plugin advances it; it isn't part of Stamp.</summary>
     public float Yaw = 0.7f;
-    public int Count => State.Length;
-    public bool IsEmpty => State.Length == 0;
+    public int Count => Blocks;
+    public bool IsEmpty => Blocks == 0;
 
+    /// <summary>How many blocks (present and lost) the view was made from.</summary>
+    public int Blocks;
+
+    /// <summary>
+    /// The view's stamp and scale from a reading. The cells themselves (R, U, F, State, Faces) are no longer worked
+    /// out: the panel draws the ship's pictures with marks on them, and filling up to 80 x 80 x 80 cells on every
+    /// reading with a change cost more than everything else in it.
+    /// </summary>
     public static HullView Build(IEnumerable<HullBlock> present, IEnumerable<HullBlock> missing, HullAxes axes = null)
     {
         axes = axes ?? new HullAxes();
-        var all = new List<(int r0, int r1, int u0, int u1, int f0, int f1, HullState st)>();
-        foreach (var (b, st) in present.Select(b => (b, b.State)).Concat(missing.Select(b => (b, HullState.Missing))))
+        var v = new HullView();
+        int n = 0, hash = 0;
+        int R0 = int.MaxValue, R1 = int.MinValue, U0 = int.MaxValue, U1 = int.MinValue, F0 = int.MaxValue, F1 = int.MinValue;
+        void Take(HullBlock b, HullState st)
         {
             HullAxes.Span(b, axes.Right, out int r0, out int r1);
             HullAxes.Span(b, axes.Up, out int u0, out int u1);
             HullAxes.Span(b, axes.Forward, out int f0, out int f1);
-            all.Add((r0, r1, u0, u1, f0, f1, st));
+            if (r0 < R0) R0 = r0; if (r1 > R1) R1 = r1;
+            if (u0 < U0) U0 = u0; if (u1 > U1) U1 = u1;
+            if (f0 < F0) F0 = f0; if (f1 > F1) F1 = f1;
+            unchecked
+            {
+                // order-free: each block's own number is added
+                int x = (b.X0 * 73856093 ^ b.Y0 * 19349663 ^ b.Z0 * 83492791) * 31 + (b.X1 - b.X0) * 7 + (b.Y1 - b.Y0) * 131 + (b.Z1 - b.Z0) * 1031 + (int)st * 65537;
+                hash += x * 2654435 + (x >> 13);
+            }
+            n++;
         }
-        var v = new HullView();
-        if (all.Count == 0) return v;
-        int R0 = all.Min(a => a.r0), R1 = all.Max(a => a.r1);
-        int U0 = all.Min(a => a.u0), U1 = all.Max(a => a.u1);
-        int F0 = all.Min(a => a.f0), F1 = all.Max(a => a.f1);
+        foreach (var b in present) Take(b, b.State);
+        foreach (var b in missing) Take(b, HullState.Missing);
+        if (n == 0) return v;
+        v.Blocks = n;
         int er = R1 - R0 + 1, eu = U1 - U0 + 1, ef = F1 - F0 + 1;
-        int s = Math.Max(1, (int)Math.Ceiling(Math.Max(ef, Math.Max(er, eu)) / (double)MaxCells));
-        int nr = (er + s - 1) / s, nu = (eu + s - 1) / s, nf = (ef + s - 1) / s;
-        var cells = new HullState[nr * nu * nf];
-        foreach (var a in all)
-            for (int x = (a.r0 - R0) / s; x <= (a.r1 - R0) / s; x++)
-                for (int y = (a.u0 - U0) / s; y <= (a.u1 - U0) / s; y++)
-                    for (int z = (a.f0 - F0) / s; z <= (a.f1 - F0) / s; z++)
-                    {
-                        int i = (z * nu + y) * nr + x;
-                        if (a.st > cells[i]) cells[i] = a.st;
-                    }
-
-        // the centre the ship turns around: the middle of its bounding box
-        float cr = (nr - 1) / 2f, cu = (nu - 1) / 2f, cf = (nf - 1) / 2f;
-        var lr = new List<float>(); var lu = new List<float>(); var lf = new List<float>(); var ls = new List<HullState>(); var lx = new List<byte>();
-        HullState At(int x, int y, int z) => x < 0 || y < 0 || z < 0 || x >= nr || y >= nu || z >= nf ? HullState.Empty : cells[(z * nu + y) * nr + x];
-        int hash = 17;
-        for (int z = 0; z < nf; z++)
-            for (int y = 0; y < nu; y++)
-                for (int x = 0; x < nr; x++)
-                {
-                    var st = cells[(z * nu + y) * nr + x];
-                    if (st == HullState.Empty) continue;
-                    if (st == HullState.Hull &&
-                        At(x - 1, y, z) != 0 && At(x + 1, y, z) != 0 && At(x, y - 1, z) != 0 &&
-                        At(x, y + 1, z) != 0 && At(x, y, z - 1) != 0 && At(x, y, z + 1) != 0) continue;   // hidden inside
-                    lr.Add(x - cr); lu.Add(y - cu); lf.Add(z - cf); ls.Add(st);
-                    lx.Add((byte)((At(x - 1, y, z) == 0 ? 1 : 0) | (At(x + 1, y, z) == 0 ? 2 : 0) | (At(x, y - 1, z) == 0 ? 4 : 0) |
-                                  (At(x, y + 1, z) == 0 ? 8 : 0) | (At(x, y, z - 1) == 0 ? 16 : 0) | (At(x, y, z + 1) == 0 ? 32 : 0)));
-                    unchecked { hash = hash * 31 + ((z * nu + y) * nr + x) * 5 + (int)st; }
-                }
-        v.R = lr.ToArray(); v.U = lu.ToArray(); v.F = lf.ToArray(); v.State = ls.ToArray(); v.Faces = lx.ToArray();
-        v.Scale = s;
-        v.Radius = 0.5f; v.HalfHeight = 0.5f;
-        for (int i = 0; i < v.Count; i++)
-        {
-            v.Radius = Math.Max(v.Radius, (float)Math.Sqrt(v.R[i] * v.R[i] + v.F[i] * v.F[i]) + 0.7f);
-            v.HalfHeight = Math.Max(v.HalfHeight, Math.Abs(v.U[i]) + 0.7f);
-        }
-        unchecked { v.Stamp = (hash * 31 + nr * 1009 + nu * 101 + nf) * 31 + axes.Stamp; }
+        v.Scale = Math.Max(1, (int)Math.Ceiling(Math.Max(ef, Math.Max(er, eu)) / (double)MaxCells));
+        unchecked { v.Stamp = ((hash * 31 + n) * 31 + er * 1009 + eu * 101 + ef) * 31 + axes.Stamp; }
         return v;
     }
 }
