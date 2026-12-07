@@ -1129,6 +1129,8 @@ internal static class HullMonitor
             catch { }
         }
         ships.Clear();
+        // the game makes its block definitions anew for each world: the old world's aren't kept alive here
+        defs.Clear(); icons.Clear(); plates.Clear();
     }
 
     /// <summary>Forget ships that closed (called now and then).</summary>
