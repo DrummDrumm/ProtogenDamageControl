@@ -33,6 +33,7 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
   - Shift+wheel to change its width
   - right click to hide or show it
   - Enter to save, Esc to cancel (from the settings window's Place panels button, both go back to the settings window)
+  - The other Protogen plugins' HUD panels show as blue outlines with their names (faint when hidden now), so you can keep the panels apart. **Screen map** on the Panel tab shows the same in the preview, on a small picture of the whole screen. The plugins pass each other only names and places, on your PC.
   - When you aren't flying a ship, it shows an example ship.
 
 ### `/hull` commands

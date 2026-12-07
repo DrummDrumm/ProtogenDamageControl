@@ -28,6 +28,7 @@ public class Plugin : IPlugin
             harmony = new Harmony(Id);
             harmony.PatchAll(typeof(Plugin).Assembly);
             LcdTextureGuard.Apply();
+            HudAreas.Load();
         }
         catch (Exception e) { Log.Write("patching failed, the panel won't draw: " + e); }
         PanelMouse.Init();
@@ -53,6 +54,7 @@ public class Plugin : IPlugin
     public void Dispose()
     {
         PanelMouse.Dispose();
+        HudAreas.Unload();
         try { harmony?.UnpatchAll(Id); } catch { }
         LcdTextureGuard.Remove();
         try { SecondScreen.Reset(); } catch { }

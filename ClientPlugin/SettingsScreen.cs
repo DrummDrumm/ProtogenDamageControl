@@ -35,6 +35,8 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     private static bool OnScreenPage => Pages[page] == "Screen";
     /// <summary>The controls are made anew before the next frame (not from inside a control's own event).</summary>
     private bool remake;
+    /// <summary>The Panel tab's preview shows the whole screen to scale (our panels where they are, other plugins' as outlines).</summary>
+    private static bool mapView;
     private static readonly string[] Keys = { "Ctrl+Shift+\\", "Alt+H", "Ctrl+Alt+H", "Ctrl+Shift+H", "none" };
     private static SettingsScreen open;
     /// <summary>The page shown (kept while the game runs).</summary>
@@ -209,6 +211,13 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             {
                 binding = true;
                 SharedCursor.BeginCapture();
+                RecreateControls(false);
+            }),
+            (mapView ? "Screen map: on" : "Screen map: off",
+                "Show the whole screen to scale in the preview: these panels where they are on the HUD, and the other Protogen plugins' HUD panels as blue outlines " +
+                "(faint when hidden now), so you can keep them apart. Place panels shows the same outlines over the game.", () =>
+            {
+                mapView = !mapView;
                 RecreateControls(false);
             }));
         Buttons(("Place panels", "Drag, size and hide the panels over the game (/hull move). Enter saves, Esc cancels.", () =>
@@ -474,6 +483,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         // what the box shows, said beside its title: the layout, whose ship, and what is left out
         string what;
         if (!s.Enabled) what = "off";
+        else if (mapView && Pages[page] == "Panel") what = "screen map: your panels, others in blue";
         else
         {
             var g = MySession.Static != null ? SafeGrid() : null;
@@ -500,6 +510,41 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     private static Sandbox.Game.Entities.MyCubeGrid SafeGrid()
     {
         try { return HullOverlay.CurrentGrid(); } catch { return null; }
+    }
+
+    /// <summary>The screen to scale in the preview box: our panels drawn small where they are on the HUD, and the other
+    /// plugins' HUD panels as blue outlines with their names (faint when not drawn now).</summary>
+    private void DrawMap(float x, float y, float w, float h)
+    {
+        var full = MyGuiManager.GetFullscreenRectangle();
+        var safe = MyGuiManager.GetSafeFullscreenRectangle();
+        if (full.Width <= 0 || full.Height <= 0) return;
+        float m = Math.Min((w - 8) / full.Width, (h - 8) / full.Height);
+        float mw = full.Width * m, mh = full.Height * m, mx = x + (w - mw) / 2, my = y + (h - mh) / 2;
+        var edge = new HudColor(200, 200, 200, 120);
+        overlay.Clear();
+        overlay.Rect(mx, my, mw, mh, new HudColor(20, 24, 28, 255));
+        overlay.Rect(mx, my, mw, 1, edge); overlay.Rect(mx, my + mh - 1, mw, 1, edge); overlay.Rect(mx, my, 1, mh, edge); overlay.Rect(mx + mw - 1, my, 1, mh, edge);
+        foreach (var a in HudAreas.Others())
+        {
+            float rx = mx + a.Item3.X * mw, ry = my + a.Item3.Y * mh, rw = a.Item3.Z * mw, rh = a.Item3.W * mh;
+            if (rw < 2 || rh < 2) continue;
+            var blue = new HudColor(90, 170, 255, a.Item4 ? 230 : 110);
+            overlay.Rect(rx, ry, rw, rh, new HudColor(90, 170, 255, a.Item4 ? 40 : 16));
+            overlay.Rect(rx, ry, rw, 1, blue); overlay.Rect(rx, ry + rh - 1, rw, 1, blue); overlay.Rect(rx, ry, 1, rh, blue); overlay.Rect(rx + rw - 1, ry, 1, rh, blue);
+            overlay.Text(a.Item1 + ": " + a.Item2, rx + 2, ry + 1, 10, blue, TextAlign.Left, false);
+        }
+        overlay.Replay(0, 0);
+        // our own panels, drawn small at their places
+        foreach (var p in PreviewPanels())
+        {
+            var real = HullConfig.Current.GetLayout(p.Key);
+            if (!real.Visible) continue;
+            var l = real.Copy();
+            l.Scale = Math.Max(0.02f, real.Scale * m);
+            var at = new Vector2(mx + (safe.Left - full.X + real.X * safe.Width) * m, my + (safe.Top - full.Y + real.Y * safe.Height) * m);
+            HullOverlay.DrawPanelOnScreen(p, l, at);
+        }
     }
 
     private List<HudPanel> PreviewPanels()
@@ -533,6 +578,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                 overlay.Rect(tl.X, tl.Y, bw, bh, new HudColor(0, 0, 0, 150));
                 overlay.Replay(0, 0);
 
+                if (mapView && Pages[page] == "Panel" && HullConfig.Current.Enabled) { DrawMap(tl.X, tl.Y, bw, bh); return true; }
                 // the slim status strip is left out here: it would take a whole slot (Place panels shows it)
                 var panels = HullConfig.Current.Enabled ? PreviewPanels().FindAll(p => p.Key != HullSettings.StatusKey) : new List<HudPanel>();
                 if (panels.Count > 0)
