@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <!-- Plugin version (committed, shared by all contributors) -->
-  <PropertyGroup><Version>0.1.1</Version></PropertyGroup>
+  <PropertyGroup><Version>0.1.2</Version></PropertyGroup>
 
   <!-- Local developer overrides for the folders above; ignored by Git (*.user).
        Copy the first PropertyGroup of this file into Directory.Build.props.user,
