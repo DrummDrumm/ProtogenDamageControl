@@ -143,6 +143,7 @@ public sealed class MoveScreen : MyGuiScreenBase
                 overlay.Replay(0, 0);
             }
             // the other plugins' HUD panels and the game's own HUD parts, as outlines under ours: where not to put a panel
+            HudAreas.Begin();
             var others = HudAreas.Others();
             if (others.Count > 0)
             {

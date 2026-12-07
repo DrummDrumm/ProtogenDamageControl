@@ -526,6 +526,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         overlay.Clear();
         overlay.Rect(mx, my, mw, mh, new HudColor(20, 24, 28, 255));
         overlay.Rect(mx, my, mw, 1, edge); overlay.Rect(mx, my + mh - 1, mw, 1, edge); overlay.Rect(mx, my, 1, mh, edge); overlay.Rect(mx + mw - 1, my, 1, mh, edge);
+        HudAreas.Begin();
         foreach (var a in HudAreas.Others())
         {
             // kept on the map (an area can hang off the screen's edge)
