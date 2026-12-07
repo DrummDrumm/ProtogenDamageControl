@@ -38,7 +38,13 @@ internal static class HullMonitor
         public HullAxes Axes = new HullAxes();
         public FeedData Data;
         public int DataVersion = -1, ThemeVersion = -1, IdentityStamp = -1;
-        public Action<MySlimBlock> OnBlock;
+        public Action<MySlimBlock> OnBlock, OnShape;
+        /// <summary>The last reading's blocks, by the game's block, kept while no block is added or removed: a reading
+        /// after damage or welding then only updates their integrity (<see cref="Refresh"/>).</summary>
+        public readonly Dictionary<MySlimBlock, HullBlock> Known = new Dictionary<MySlimBlock, HullBlock>();
+        public List<HullBlock> Blocks;
+        public bool Reshaped = true;
+        public string CoreClass = "";
         // the wireframe pictures (made on a background thread when the ship's shape changes)
         public int Shape;
         /// <summary>The look the shape was last worked out for (a new look is taken up at once).</summary>
@@ -243,8 +249,9 @@ internal static class HullMonitor
         if (ships.TryGetValue(grid.EntityId, out var s) && s.Grid == grid) return s;
         s = new Ship { Grid = grid };
         s.OnBlock = _ => s.Dirty = true;
-        grid.OnBlockAdded += s.OnBlock;
-        grid.OnBlockRemoved += s.OnBlock;
+        s.OnShape = _ => { s.Dirty = true; s.Reshaped = true; };
+        grid.OnBlockAdded += s.OnShape;
+        grid.OnBlockRemoved += s.OnShape;
         grid.OnBlockIntegrityChanged += s.OnBlock;
         ships[grid.EntityId] = s;
         return s;
@@ -263,44 +270,129 @@ internal static class HullMonitor
         return name;
     }
 
-    private static void Read(Ship s)
+    /// <summary>What every block of one kind reads as: worked out once per definition (the model path looks on the disk).</summary>
+    private sealed class DefInfo
     {
-        var blocks = new List<HullBlock>();
-        var parts = new List<ShipPart>();
-        foreach (var b in s.Grid.GetBlocks())
+        public string TypeId, Subtype, Type = "", Name = "Block", Icon = "", Model;
+        public bool Armor;
+        public int Topology = -1;
+        public string[] Plates;
+    }
+
+    private static readonly Dictionary<MyCubeBlockDefinition, DefInfo> defs = new Dictionary<MyCubeBlockDefinition, DefInfo>();
+    private static readonly DefInfo noDef = new DefInfo();
+
+    private static DefInfo InfoOf(MyCubeBlockDefinition def)
+    {
+        if (def == null) return noDef;
+        if (defs.TryGetValue(def, out var d)) return d;
+        bool armor = def.CubeDefinition != null;
+        d = new DefInfo
         {
-            var def = b.BlockDefinition;
-            var fat = b.FatBlock;
-            bool terminal = fat is MyTerminalBlock;
-            string name = terminal ? ((MyTerminalBlock)fat).CustomName?.ToString() : null;
-            if (string.IsNullOrEmpty(name)) name = def?.DisplayNameText ?? "Block";
-            blocks.Add(new HullBlock
+            TypeId = def.Id.TypeId.ToString(), Subtype = def.Id.SubtypeName,
+            Type = def.Id.TypeId + "/" + def.Id.SubtypeName,
+            Name = def.DisplayNameText ?? "Block",
+            Icon = IconOf(def),
+            Armor = armor,
+            Model = armor ? null : ModelPath(def),
+            Topology = armor ? (int)def.CubeDefinition.CubeTopology : -1,
+            Plates = PlatesOf(def),
+        };
+        defs[def] = d;
+        return d;
+    }
+
+    /// <summary>The six grid directions as {x, y, z}, shared by every part (nothing writes to them).</summary>
+    private static readonly int[][] dirs = MakeDirs();
+
+    private static int[][] MakeDirs()
+    {
+        var d = new int[6][];
+        for (int i = 0; i < 6; i++) d[i] = V(Base6Directions.GetIntVector((Base6Directions.Direction)i));
+        return d;
+    }
+
+    private static bool Same(System.Text.StringBuilder a, string b)
+    {
+        if (b == null || a.Length != b.Length) return false;
+        for (int i = 0; i < b.Length; i++) if (a[i] != b[i]) return false;
+        return true;
+    }
+
+    private static void State(MySlimBlock b, HullBlock h, DefInfo d)
+    {
+        var fat = b.FatBlock;
+        h.Integrity = b.MaxIntegrity > 0 ? b.Integrity / b.MaxIntegrity : 1f;
+        h.Offline = fat != null && !fat.IsFunctional;
+        var custom = (fat as MyTerminalBlock)?.CustomName;
+        if (custom != null && custom.Length > 0) { if (!Same(custom, h.Name)) h.Name = custom.ToString(); }
+        else h.Name = (d ?? InfoOf(b.BlockDefinition)).Name;
+    }
+
+    /// <summary>
+    /// A reading with no block added or removed since the last (damage, welding, a rename): the blocks kept from it
+    /// take their integrity, working state and name, and nothing else is made anew. False when the grid's blocks
+    /// aren't the ones kept after all; a full reading follows.
+    /// </summary>
+    private static bool Refresh(Ship s)
+    {
+        var set = s.Grid.GetBlocks();
+        if (set.Count != s.Known.Count) return false;
+        foreach (var b in set)
+        {
+            if (!s.Known.TryGetValue(b, out var h)) return false;
+            State(b, h, null);
+        }
+        return true;
+    }
+
+    /// <summary>A full reading: every block and part made anew (the first time, and after a block is added or removed).</summary>
+    private static void Rebuild(Ship s)
+    {
+        s.Reshaped = false;
+        var set = s.Grid.GetBlocks();
+        var blocks = new List<HullBlock>(set.Count);
+        var parts = new List<ShipPart>(set.Count);
+        s.Known.Clear();
+        foreach (var b in set)
+        {
+            var d = InfoOf(b.BlockDefinition);
+            var h = new HullBlock
             {
                 Key = b.Min.X + "," + b.Min.Y + "," + b.Min.Z,
-                Name = name,
-                Kind = HullTracker.KindOf(def?.Id.TypeId.ToString(), def?.Id.SubtypeName, terminal),
+                Kind = b.FatBlock is MyTerminalBlock ? HullTracker.KindOf(d.TypeId, d.Subtype, true) : HullKind.Armor,
                 X0 = b.Min.X, Y0 = b.Min.Y, Z0 = b.Min.Z, X1 = b.Max.X, Y1 = b.Max.Y, Z1 = b.Max.Z,
-                Integrity = b.MaxIntegrity > 0 ? b.Integrity / b.MaxIntegrity : 1f,
-                Offline = fat != null && !fat.IsFunctional,
-                Icon = IconOf(def)
-            });
+                Icon = d.Icon
+            };
+            State(b, h, d);
+            blocks.Add(h);
+            s.Known[b] = h;
             parts.Add(new ShipPart
             {
-                Box = blocks[blocks.Count - 1],
-                Fwd = V(Base6Directions.GetIntVector(b.Orientation.Forward)),
-                Up = V(Base6Directions.GetIntVector(b.Orientation.Up)),
-                Armor = def?.CubeDefinition != null,
-                Model = def?.CubeDefinition != null ? null : ModelPath(def),
-                Topology = def?.CubeDefinition != null ? (int)def.CubeDefinition.CubeTopology : -1,
-                Plates = PlatesOf(def),
-                Type = def == null ? "" : def.Id.TypeId + "/" + def.Id.SubtypeName,
+                Box = h,
+                Fwd = dirs[(int)b.Orientation.Forward],
+                Up = dirs[(int)b.Orientation.Up],
+                Armor = d.Armor,
+                Model = d.Model,
+                Topology = d.Topology,
+                Plates = d.Plates,
+                Type = d.Type,
                 CellM = s.Grid.GridSize,
             });
         }
         HullTracker.SplitThrusters(parts);
+        s.Blocks = blocks;
         s.Parts = parts;
+        // the server's ship class where its ship core mod is there
+        s.CoreClass = ShipIdentity.ClassOf(parts.Select(p => p.Type.Substring(p.Type.IndexOf('/') + 1)));
+    }
+
+    private static void Read(Ship s)
+    {
+        if (s.Reshaped || s.Blocks == null || !Refresh(s)) Rebuild(s);
+        var blocks = s.Blocks;
         // the server's ship class where its ship core mod is there, else what kind of grid it is
-        string cls = ShipIdentity.ClassOf(parts.Select(p => p.Type.Substring(p.Type.IndexOf('/') + 1)));
+        string cls = s.CoreClass;
         if (cls.Length == 0) cls = s.Grid.IsStatic ? "Station" : s.Grid.GridSizeEnum == VRage.Game.MyCubeSize.Large ? "Large ship" : "Small ship";
         ShipIdentity.Set("", "", s.Grid.DisplayName, cls);
         if (s.Tracker.Baseline == null) s.Tracker.Baseline = LoadBaseline(s.Grid, blocks);
@@ -878,8 +970,8 @@ internal static class HullMonitor
             try
             {
                 if (s.Tracker.Baseline?.Changed == true) Save(s);
-                s.Grid.OnBlockAdded -= s.OnBlock;
-                s.Grid.OnBlockRemoved -= s.OnBlock;
+                s.Grid.OnBlockAdded -= s.OnShape;
+                s.Grid.OnBlockRemoved -= s.OnShape;
                 s.Grid.OnBlockIntegrityChanged -= s.OnBlock;
             }
             catch { }
