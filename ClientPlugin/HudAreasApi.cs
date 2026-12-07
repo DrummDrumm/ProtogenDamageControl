@@ -21,7 +21,9 @@ namespace ProtogenHullView
     /// MyAreas returns your areas now: (name, rect, visible).
     /// - Name: what the player knows it as ("Suit status", "Panel 2 - Ship console", "Docking PiP").
     /// - Rect: x, y, width, height as fractions of MyGuiManager.GetFullscreenRectangle() (0..1 from its top-left), after your
-    ///   own fitting, so any resolution reads the same. Something over the whole display (a full-screen camera) is (0, 0, 1, 1).
+    ///   own fitting, so any resolution reads the same. Don't report something drawn over the whole display (a full-screen
+    ///   camera): it covers everything else while it's up, so there's nothing to keep clear of it. Previews skip any area
+    ///   covering 90% of the display or more.
     /// - Visible: drawn right now (true), or set up but hidden right now (false: switched off, not in a seat, waiting for a
     ///   docking, no world loaded). Leave out what can't show at all, and parts that move about.
     /// It's called when another plugin asks (a settings window drawing its preview), not every frame, and may be called in

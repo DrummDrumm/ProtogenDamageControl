@@ -528,7 +528,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         foreach (var a in HudAreas.Others())
         {
             float rx = mx + a.Item3.X * mw, ry = my + a.Item3.Y * mh, rw = a.Item3.Z * mw, rh = a.Item3.W * mh;
-            if (rw < 2 || rh < 2) continue;
+            if (rw < 2 || rh < 2 || a.Item3.Z * a.Item3.W > 0.9f) continue;      // not what covers the whole screen
             var blue = new HudColor(90, 170, 255, a.Item4 ? 230 : 110);
             overlay.Rect(rx, ry, rw, rh, new HudColor(90, 170, 255, a.Item4 ? 40 : 16));
             overlay.Rect(rx, ry, rw, 1, blue); overlay.Rect(rx, ry + rh - 1, rw, 1, blue); overlay.Rect(rx, ry, 1, rh, blue); overlay.Rect(rx + rw - 1, ry, 1, rh, blue);

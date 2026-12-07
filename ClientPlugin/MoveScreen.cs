@@ -151,7 +151,7 @@ public sealed class MoveScreen : MyGuiScreenBase
                 foreach (var a in others)
                 {
                     var r = new RectangleF(full.X + a.Item3.X * full.Width, full.Y + a.Item3.Y * full.Height, a.Item3.Z * full.Width, a.Item3.W * full.Height);
-                    if (r.Width < 2 || r.Height < 2) continue;
+                    if (r.Width < 2 || r.Height < 2 || a.Item3.Z * a.Item3.W > 0.9f) continue;      // not what covers the whole screen
                     var blue = new HudColor(90, 170, 255, a.Item4 ? 230 : 110);
                     overlay.Rect(r.X, r.Y, r.Width, r.Height, new HudColor(90, 170, 255, a.Item4 ? 28 : 12));
                     Outline(r, blue);
