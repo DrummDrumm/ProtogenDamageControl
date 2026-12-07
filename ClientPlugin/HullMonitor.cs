@@ -25,6 +25,8 @@ internal static class HullMonitor
     private sealed class Ship
     {
         public FeedData LcdData;
+        /// <summary>The second screen's own panels, when it doesn't show the HUD's; made anew with <see cref="Data"/>.</summary>
+        public FeedData ScreenData;
         public int LcdVersion, LcdTheme, LcdIdentity;
         /// <summary>Sides LCD screens asked for (by ShipView key), with when they last asked.</summary>
         public readonly Dictionary<string, double> LcdSides = new Dictionary<string, double>();
@@ -169,12 +171,35 @@ internal static class HullMonitor
                 s.IdentityStamp = ShipIdentity.Stamp;
                 var hs = HullConfig.Current;
                 s.Data = s.Tracker.Feed(HullConfig.Theme, hs.Combined, hs.Minimal, hs.DamageLines, hs.LogLines, hs.StatusBoard, hs.ShipOnly);
+                s.ScreenData = null;
                 s.DataVersion = s.Tracker.Version;
                 s.ThemeVersion = HullConfig.Version;
             }
             return s.Data;
         }
         catch (Exception e) { Plugin.Log.Throttled("Hull view failed: " + e); return null; }
+    }
+
+    /// <summary>
+    /// The feed for the second screen: the HUD's, or with the screen's own layout and status board when those are set
+    /// (Screen tab). Refreshed with the HUD's; null when Damage Control is off.
+    /// </summary>
+    public static FeedData ScreenFeed(MyCubeGrid grid)
+    {
+        var data = Feed(grid);
+        var hs = HullConfig.Current;
+        if (data == null || hs.ScreenAsHud) return data;
+        try
+        {
+            var s = Get(grid);
+            if (s.ScreenData == null)
+            {
+                int layout = hs.ScreenLayout;
+                s.ScreenData = s.Tracker.Feed(HullConfig.Theme, layout == 1 || layout == 2, layout == 2, hs.DamageLines, hs.LogLines, hs.ScreenBoard, layout == 3);
+            }
+            return s.ScreenData;
+        }
+        catch (Exception e) { Plugin.Log.Throttled("Second screen feed failed: " + e); return data; }
     }
 
     /// <summary>

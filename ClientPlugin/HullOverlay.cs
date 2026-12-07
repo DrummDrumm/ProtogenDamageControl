@@ -413,7 +413,7 @@ public class HullSession : MySessionComponentBase
             }
             case "screen": case "second": case "secondscreen":
             {
-                // /hull screen [on|off] | share off|left|right|top|bottom [percent] | hud [on|off] | monitor <n>
+                // /hull screen [on|off] | share off|left|right|top|bottom [percent] | hud [on|off] | monitor <n> | layout <name> | board <name>
                 string arg = parts.Length > 2 ? parts[2].ToLowerInvariant() : "";
                 string arg2 = parts.Length > 3 ? parts[3].ToLowerInvariant() : "";
                 if (!SecondScreen.Available) { Say("Second screen: " + SecondScreen.Unavailable + "."); break; }
@@ -424,12 +424,15 @@ public class HullSession : MySessionComponentBase
                     if (Array.IndexOf(SecondScreen.Shares, arg2) >= 0) HullConfig.Change(s => { s.SecondScreenShare = arg2; if (pct > 0) s.SecondScreenSharePercent = pct; });
                     else if (int.TryParse(arg2, out pct)) HullConfig.Change(s => s.SecondScreenSharePercent = pct);
                 }
+                else if (arg == "layout" && Array.IndexOf(HullSettings.ScreenLayouts, arg2) >= 0) HullConfig.Change(s => s.SecondScreenLayout = arg2);
+                else if (arg == "board" && Array.IndexOf(HullSettings.ScreenBoards, arg2) >= 0) HullConfig.Change(s => s.SecondScreenBoard = arg2);
                 else if (arg == "hud") HullConfig.Change(s => s.SecondScreenHud = arg2 == "on" || (arg2 != "off" && !s.SecondScreenHud));
                 else if (arg == "monitor" && int.TryParse(arg2, out int mon)) { HullConfig.Change(s => { s.SecondScreenMonitor = mon; s.SecondScreenLast = ""; }); SecondScreen.Reset(); }
                 else if (arg == "") SecondScreen.Set(!SecondScreen.IsOpen);
                 var n = HullConfig.Current;
                 Say("Second screen: " + SecondScreen.State + ". Sharing with the System Map: " + n.SecondScreenShare + (n.SecondScreenShare == "off" ? "" : " " + n.SecondScreenSharePercent + "%") +
-                    ". On the HUD too: " + (n.SecondScreenHud ? "yes" : "no") + ". " + Prefix + " screen on|off, share off|left|right|top|bottom [percent], hud, monitor <n>.");
+                    ". On the HUD too: " + (n.SecondScreenHud ? "yes" : "no") + ". Layout: " + n.SecondScreenLayout + ". Status board: " + n.SecondScreenBoard + ". " +
+                    Prefix + " screen on|off, share off|left|right|top|bottom [percent], hud, monitor <n>, layout hud|two|one|compact|ship, board hud|off|panel|own.");
                 break;
             }
             case "gputest": case "drawtest":

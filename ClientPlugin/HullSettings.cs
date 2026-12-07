@@ -105,6 +105,17 @@ public sealed class HullSettings
     public int SecondScreenSharePercent = 30;
     /// <summary>Keep the panels on the HUD too while they are on the second screen.</summary>
     public bool SecondScreenHud;
+    /// <summary>What the second screen shows, apart from the HUD: its layout (hud = the HUD's own, two, one, compact,
+    /// ship) and its status board (hud = the HUD's own, off, panel, own).</summary>
+    public string SecondScreenLayout = "hud", SecondScreenBoard = "hud";
+    public static readonly string[] ScreenLayouts = { "hud", "two", "one", "compact", "ship" };
+    public static readonly string[] ScreenBoards = { "hud", "off", "panel", "own" };
+    /// <summary>True when the second screen shows the same panels as the HUD.</summary>
+    public bool ScreenAsHud => SecondScreenLayout == "hud" && SecondScreenBoard == "hud";
+    /// <summary>The layout on the second screen: 0 two panels, 1 one panel, 2 compact, 3 ship only.</summary>
+    public int ScreenLayout => SecondScreenLayout == "hud" ? (ShipOnly ? 3 : Minimal ? 2 : Combined ? 1 : 0) : Math.Max(0, Array.IndexOf(ScreenLayouts, SecondScreenLayout) - 1);
+    /// <summary>The status board on the second screen: off, panel or own.</summary>
+    public string ScreenBoard => SecondScreenBoard == "hud" ? StatusBoard : SecondScreenBoard;
     /// <summary>The static view in use (1..4), and the four saved ones: "turn,roll,tilt" in degrees each, split by |; an
     /// empty one has not been set. Yaw, TurnRoll and TurnTilt are the one in use.</summary>
     public int StaticView = 1;
@@ -231,6 +242,10 @@ public sealed class HullSettings
         SecondScreenSharePercent = Math.Max(10, Math.Min(70, SecondScreenSharePercent));
         SecondScreenMonitor = Math.Max(0, Math.Min(16, SecondScreenMonitor));
         SecondScreenLast = SecondScreenLast ?? "";
+        SecondScreenLayout = (SecondScreenLayout ?? "").Trim().ToLowerInvariant();
+        if (Array.IndexOf(ScreenLayouts, SecondScreenLayout) < 0) SecondScreenLayout = "hud";
+        SecondScreenBoard = (SecondScreenBoard ?? "").Trim().ToLowerInvariant();
+        if (Array.IndexOf(ScreenBoards, SecondScreenBoard) < 0) SecondScreenBoard = "hud";
         SecondScreenMode = SecondScreenMode == "full" || SecondScreenMode == "window" ? SecondScreenMode : "";
         SecondScreenWindow = SecondScreenWindow ?? "";
         LogLines = Math.Max(0, Math.Min(10, LogLines));
@@ -407,6 +422,8 @@ public static class HullSettingsStore
             case "SecondScreenShare": s.SecondScreenShare = v; break;
             case "SecondScreenSharePercent": s.SecondScreenSharePercent = (int)Float(v, s.SecondScreenSharePercent); break;
             case "SecondScreenHud": s.SecondScreenHud = Bool(v, s.SecondScreenHud); break;
+            case "SecondScreenLayout": s.SecondScreenLayout = v; break;
+            case "SecondScreenBoard": s.SecondScreenBoard = v; break;
             case "ClassFootnote": s.ClassFootnote = Bool(v, s.ClassFootnote); break;
             case "HullBar": s.HullBar = Bool(v, s.HullBar); break;
             case "Labels": s.Labels = Bool(v, s.Labels); break;
@@ -483,6 +500,8 @@ public static class HullSettingsStore
         W(sb, "SecondScreenShare", s.SecondScreenShare);
         W(sb, "SecondScreenSharePercent", s.SecondScreenSharePercent);
         W(sb, "SecondScreenHud", s.SecondScreenHud);
+        W(sb, "SecondScreenLayout", s.SecondScreenLayout);
+        W(sb, "SecondScreenBoard", s.SecondScreenBoard);
         W(sb, "ClassFootnote", s.ClassFootnote);
         W(sb, "HullBar", s.HullBar);
         W(sb, "Labels", s.Labels);

@@ -68,20 +68,23 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 | `screen share off / left / right / top / bottom [10-70]` | Shares that monitor with the System Map: the side the panels take, and how much of it in percent. |
 | `screen hud [on / off]` | Keeps the panels on the HUD too while they are on the second screen. |
 | `screen monitor <n>` | Which monitor the window fills (0 = the last one it was on). |
+| `screen layout hud / two / one / compact / ship` | The second screen's own layout: the HUD's, two panels, one panel, compact or the ship only. |
+| `screen board hud / off / panel / own` | The second screen's own status board: the HUD's, none, in the panel or a strip of its own. |
 | `gpu [on / off]` | Draws the line art on the graphics card (default) or on the processor. With no word it says which. |
 | `gputest` | Times a whole turning set of the ship you fly both ways and says the result in chat. |
 | `reload` | Reads the ini file again. |
 
 ## Second screen
-**On a second screen** (Screen tab, or `/hull screen`) shows the panels in a window of their own on another monitor, drawn as large as they fit. It shows what the HUD shows: your own ship, with the same panels, style, look and theme.
+**On a second screen** (Screen tab, or `/hull screen`) shows the panels in a window of their own on another monitor, drawn as large as they fit. It shows what the HUD shows: your own ship, with the same style, look and theme, and the same panels unless you give it its own.
 
 - **Screen** picks the monitor. Auto uses the one the window was last on, else the first that isn't the main one. With only one monitor it opens as a normal window.
 - Double-click the window to switch between filling the screen and a normal window you can move and size. Clicking it never takes the keyboard or mouse from the game.
 - It opens the way you left it: on the same monitor, filling the screen or as a normal window, and a normal window at the same place and size (maximised too). A monitor picked under **Screen** wins over the last one it was on.
 - While the window is open the panels leave the HUD, unless **On the HUD too** is ticked.
+- **Layout** and **Status board** on the Screen tab are the window's own, apart from the HUD's: the window can show the damage log and the status board while the HUD shows only the ship, or the other way round. **Same as the HUD** follows the Panel tab.
 - The window closes with the world and comes back with the next one. Closing it yourself turns the setting off.
 - **Share the screen** puts the panels on the same monitor as the SDX2 System Map's own second-screen window: left, right, above or below the map, taking 10 to 70 percent of the monitor. The map makes room for them, and the panels go to the monitor the map is on. While the map's window isn't open, or isn't filling its screen, the panels fill the whole monitor. This needs a System Map build that knows about sharing; with an older one the two windows overlap.
-- Settings: `[Hull] SecondScreen`, `SecondScreenMonitor`, `SecondScreenShare`, `SecondScreenSharePercent`, `SecondScreenHud`.
+- Settings: `[Hull] SecondScreen`, `SecondScreenMonitor`, `SecondScreenShare`, `SecondScreenSharePercent`, `SecondScreenHud`, `SecondScreenLayout`, `SecondScreenBoard`.
 
 The window is drawn outside the game (Windows GDI+), on its own thread, from a list the game thread records only when something on the panels changed.
 

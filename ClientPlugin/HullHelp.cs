@@ -15,12 +15,13 @@ public static class HullHelp
             "- The picture is your own ship, drawn from its blocks' models as 3D line art: turning slowly, or held as a still (a snapshot).\n" +
             "- Marks on the picture: damaged blocks (hurt but working), offline blocks (off, unpowered or broken) and lost blocks (gone since the baseline). Their colours are in the legend.\n" +
             "- Under the picture: the worst-hit blocks, then the latest lines of the damage log.\n" +
-            "- Ship only (Panel tab, /hull shiponly) takes away the panel, its title, frame, background and text: only the ship's picture is on screen, with its damage marks and labels.\n" +
+            "- Ship only (Layout on the Panel tab, /hull shiponly) takes away the panel, its title, frame, background and text: only the ship's picture is on screen, with its damage marks and labels.\n" +
             "- The footnote shows the ship's class (its ship core class on servers with ship cores, else large ship, small ship or station), when Class footnote is on.\n" +
             "- Hull intact bar (Panel tab, /hull intact) shows or leaves out the Hull intact bar and its block count."),
 
         ("SECOND SCREEN",
             "- On a second screen (Screen tab, /hull screen) shows the panels in a window of their own on another monitor, as large as they fit. It shows what the HUD shows: your own ship.\n" +
+            "- Layout and Status board on the Screen tab are the window's own (/hull screen layout two, /hull screen board own): the window can show the damage log and the status board while the HUD shows only the ship, or the other way round. Same as the HUD follows the Panel tab.\n" +
             "- Screen picks the monitor. With only one monitor it opens as a normal window.\n" +
             "- Double-click the window to switch between filling the screen and a normal window you can move and size. Clicking it never takes the keyboard or mouse from the game.\n" +
             "- While the window is open the panels leave the HUD, unless On the HUD too is ticked (/hull screen hud).\n" +
@@ -85,7 +86,7 @@ public static class HullHelp
             "- In game, holding Ctrl+Alt (the mouse key all the Protogen plugins share) does the same to the panels in place.\n" +
             "- Right click hides or shows it. Enter saves, Esc cancels; both take you back to the settings window when you came from it.\n" +
             "- A panel keeps its centre when you change its size.\n" +
-            "- One panel puts the hull and the damage log together in Damage Control; untick it for two panels you can place apart."),
+            "- Layout (Panel tab) picks how many panels there are: Two panels has the hull and the damage log apart, to place each on its own; One panel has them together in Damage Control; Compact is one panel with only what is wrong, with as many lines as you pick; Ship only is just the ship's picture."),
 
         ("CHAT COMMANDS",
             "/hull lists them all. The common ones:\n" +
@@ -100,7 +101,7 @@ public static class HullHelp
             "- It shows nothing the game doesn't already show you: no other ships, no hidden information. Nothing is sent to the server."),
 
         ("IF SOMETHING'S WRONG",
-            "- No panel: check Panel on (Panel tab), that you are seated (or Show on foot is on), and that Ctrl+Shift+\\ hasn't hidden it.\n" +
+            "- No panel: check Show Damage Control (Panel tab), that you are seated (or Show on foot is on), and that Ctrl+Shift+\\ hasn't hidden it.\n" +
             "- Everything shows as lost: the baseline is from an older build of the ship. Press Reset baseline.\n" +
             "- The picture is blank: the pictures are made after you sit down, and a big ship can take a few seconds. Changing the look redraws them.\n" +
             "- The settings file is Storage\\ProtogenDamageControl\\ProtogenHullView.ini in the game's AppData folder. Ship pictures and baselines are in the same folder."),

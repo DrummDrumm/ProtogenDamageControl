@@ -288,7 +288,7 @@ internal static class SecondScreen
         if (!s.Enabled) return "Damage Control is off (/hull on).";
         var grid = HullOverlay.CurrentGrid();
         if (grid == null) return "Sit in a cockpit, seat or remote control to see your ship.";
-        panels = HullOverlay.Panels(grid);
+        panels = HullMonitor.ScreenFeed(grid)?.Panels ?? new List<HudPanel>();
         if (panels.Count == 0) { panels = null; return "Damage Control: reading the ship..."; }
         return null;
     }

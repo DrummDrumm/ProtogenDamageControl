@@ -26,6 +26,15 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     private static readonly string[] Pages = { "Panel", "Pictures", "LCD", "Screen", "Help" };
     public const int HelpPage_ = 4;
     private static readonly string[] Turns = { "0°", "90°", "180°", "270°" };
+    /// <summary>The Layout choice: what Combined, Minimal and ShipOnly add up to on the HUD.</summary>
+    private static readonly string[] Layouts = { "Two panels", "One panel", "Compact", "Ship only" };
+    private static int LayoutOf(HullSettings s) => s.ShipOnly ? 3 : s.Minimal ? 2 : s.Combined ? 1 : 0;
+    private static readonly string[] ScreenLayouts = { "Same as the HUD", "Two panels", "One panel", "Compact", "Ship only" };
+    private static readonly string[] ScreenBoards = { "Same as the HUD", "Off", "In the panel", "Own strip" };
+    /// <summary>The Screen tab's preview shows the second screen's panels, the other tabs' the HUD's.</summary>
+    private static bool OnScreenPage => Pages[page] == "Screen";
+    /// <summary>The controls are made anew before the next frame (not from inside a control's own event).</summary>
+    private bool remake;
     private static readonly string[] Keys = { "Ctrl+Shift+\\", "Alt+H", "Ctrl+Alt+H", "Ctrl+Shift+H", "none" };
     private static SettingsScreen open;
     /// <summary>The page shown (kept while the game runs).</summary>
@@ -139,30 +148,50 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         var s = HullConfig.Current;
         Column(leftL, leftC, top);
         Section("PANEL");
-        Check("Panel on", "Everything this plugin draws (/hull on, /hull off).", s.Enabled, v => Set(x => x.Enabled = v));
-        Check("One panel", "The hull and the damage log together in one Damage Control panel. Off: two panels you can place apart.",
-            s.Combined, v => Set(x => x.Combined = v));
-        Check("Picture only", "Only the picture and what's wrong under it: no full block list.", s.Minimal, v => Set(x => x.Minimal = v));
-        Check("Ship only", "Only the ship's picture on screen, with its damage marks: no panel, title, frame, background or text (/hull shiponly).", s.ShipOnly, v => Set(x => x.ShipOnly = v));
+        Check("Show Damage Control", "Everything this plugin draws: the panels on the HUD, the LCD apps and the second screen (/hull on, /hull off).",
+            s.Enabled, v => { Set(x => x.Enabled = v); remake = true; });
+        int layout = LayoutOf(s);
+        Combo("Layout", "How the HUD shows the ship.\n" +
+            "Two panels: the ship's picture and the damage log as two panels you can place apart.\n" +
+            "One panel: both together in one Damage Control panel.\n" +
+            "Compact: one panel with the picture and only what is wrong under it; you pick how many lines.\n" +
+            "Ship only: just the ship's picture with its damage marks, no panel, title, frame, background or text (/hull shiponly).",
+            Layouts, layout, i =>
+            {
+                Set(x => { x.ShipOnly = i == 3; x.Minimal = i == 2; if (i < 3) x.Combined = i != 0; });
+                remake = true;
+            });
+        if (layout == 3)
+        {
+            Note("Only the ship's picture is drawn, so there are");
+            Note("no panel options. Pick another layout for them.");
+            EndColumn();
+            goto ship;
+        }
         Combo("Status board", "A row of icons, one per critical system: drives, RCS, power, tanks, helm, weapons and hull. Green: all good. " +
             "Amber: some damage, everything still works. Red: a block lost, broken or under half. Grey: none left. " +
             "Own strip is a slim panel of its own; place it with Place panels.",
             new[] { "Off", "In the panel", "Own strip" }, Math.Max(0, Array.IndexOf(HullSettings.StatusBoards, s.StatusBoard)),
-            i => Set(x => x.StatusBoard = HullSettings.StatusBoards[i]));
+            i => { Set(x => x.StatusBoard = HullSettings.StatusBoards[i]); remake = true; });
         Combo("Board style", "How the status board is drawn. Game icons: your own blocks' pictures from the build menu, tinted. Line art: thin outlines. " +
             "Solid badges: coloured tiles. Ring gauges: a ring showing how much still works, with a count. Slim line: one text-high row.",
             new[] { "Game icons", "Line art", "Solid badges", "Ring gauges", "Slim line" }, Math.Max(0, Array.IndexOf(PanelRenderer.StatusStyles, s.StatusStyle)),
             i => Set(x => x.StatusStyle = PanelRenderer.StatusStyles[i]));
-        Slider("Damage lines", s.DamageLines, 0, 10, v => Set(x => x.DamageLines = (int)Math.Round(v)), v => ((int)Math.Round(v)).ToString(),
-            "How many of the worst-hit blocks are listed under the picture.");
-        Slider("Log lines", s.LogLines, 0, 10, v => Set(x => x.LogLines = (int)Math.Round(v)), v => ((int)Math.Round(v)).ToString(),
-            "How many lines of the damage log are shown.");
+        if (layout == 2)
+        {
+            // only Compact takes these: the other layouts list the worst four blocks and six log lines
+            Slider("Damage lines", s.DamageLines, 0, 10, v => Set(x => x.DamageLines = (int)Math.Round(v)), v => ((int)Math.Round(v)).ToString(),
+                "How many of the worst-hit blocks are listed under the picture.");
+            Slider("Log lines", s.LogLines, 0, 10, v => Set(x => x.LogLines = (int)Math.Round(v)), v => ((int)Math.Round(v)).ToString(),
+                "How many lines of the damage log are shown.");
+        }
         Check("Class footnote", "The ship's class under the panel: its ship core class on servers that use ship cores, else large ship, small ship or station.", s.ClassFootnote, v => Set(x => x.ClassFootnote = v));
         Check("Hull intact bar", "The \"Hull intact\" bar with its block count. Off leaves it out of the panel and the LCD damage log.", s.HullBar, v => Set(x => x.HullBar = v));
         Check("Transparent panel", "Leave out the panel's dark backing on the HUD: only the lines, text and ship are drawn.",
             s.TransparentHud, v => Set(x => x.TransparentHud = v));
         EndColumn();
 
+        ship:
         Column(leftL, leftC, y + 0.02f);
         Section("SHIP");
         Buttons((HullConfig.Current.MouseOnPanels ? "Mouse on panels: on" : "Mouse on panels: off",
@@ -349,6 +378,20 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         Check("On the HUD too", "Keep the panels on the game's HUD while they are on the second screen. Off: they are only on the second screen while its window is open.",
             s.SecondScreenHud, v => Set(x => x.SecondScreenHud = v));
 
+        Section("WHAT IT SHOWS");
+        Combo("Layout", "What the second screen shows, whatever the HUD shows (/hull screen layout).\n" +
+            "Same as the HUD: follows Layout on the Panel tab.\n" +
+            "Two panels: the ship's picture and the damage log side by side.\n" +
+            "One panel: both in one Damage Control panel.\n" +
+            "Compact: the picture with only what is wrong under it (the Panel tab's line counts).\n" +
+            "Ship only: just the ship's picture with its damage marks.",
+            ScreenLayouts, Math.Max(0, Array.IndexOf(HullSettings.ScreenLayouts, s.SecondScreenLayout)),
+            i => { Set(x => x.SecondScreenLayout = HullSettings.ScreenLayouts[i]); remake = true; });
+        Combo("Status board", "The status board on the second screen, whatever the HUD shows (/hull screen board). " +
+            "Same as the HUD: follows Status board on the Panel tab. Off: none. In the panel: under the picture. Own strip: a strip of its own. Ship only has no board.",
+            ScreenBoards, Math.Max(0, Array.IndexOf(HullSettings.ScreenBoards, s.SecondScreenBoard)),
+            i => { Set(x => x.SecondScreenBoard = HullSettings.ScreenBoards[i]); remake = true; });
+
         Section("SHARE WITH THE SYSTEM MAP");
         Combo("Share the screen", "Share the monitor with the SDX2 System Map's own second-screen window: the map leaves a strip free along one side and the panels stand in it. " +
             "The window goes to the monitor the map is on. While the map's window isn't open (or isn't filling its screen) the panels fill the whole screen. Needs a System Map build that knows about sharing.",
@@ -359,8 +402,8 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         y += 0.02f;
         foreach (string line in new[]
         {
-            "The window shows the same panels as the HUD: one panel or two,",
-            "the status strip, the look and the theme all follow the other tabs.",
+            "Layout and Status board here are the second screen's own: the HUD",
+            "keeps the Panel tab's. The look and the theme follow the other tabs.",
             "Now: " + SecondScreen.State + ".",
         })
         {
@@ -418,10 +461,32 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         float pw = W / 2 - x - 0.03f;
         Controls.Add(new MyGuiControlLabel(new Vector2(x, top + 0.012f), text: "PREVIEW", textScale: 0.75f, originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER)
             { ColorMask = Gold });
-        bool live = MySession.Static != null && SafeGrid() != null;
-        Controls.Add(new MyGuiControlLabel(new Vector2(x + pw, top + 0.012f), text: live ? "your ship" : "example ship", textScale: 0.65f,
-            originAlign: MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER) { ColorMask = new Vector4(0.7f, 0.7f, 0.7f, 1) });
+        var s = HullConfig.Current;
+        var grey = new Vector4(0.7f, 0.7f, 0.7f, 1);
+        // what the box shows, said beside its title: the layout, whose ship, and what is left out
+        string what;
+        if (!s.Enabled) what = "off";
+        else
+        {
+            var g = MySession.Static != null ? SafeGrid() : null;
+            bool live = false;
+            try { live = g != null && (HullOverlay.Panels(g)?.Count ?? 0) > 0; } catch { }
+            bool scr = OnScreenPage;
+            int lay = scr ? s.ScreenLayout : LayoutOf(s);
+            what = (scr ? "second screen: " : "") + Layouts[lay].ToLowerInvariant() + ", " + (live ? "your ship" : "an example ship") +
+                   ((scr ? s.ScreenBoard : s.StatusBoard) == "own" && lay != 3 ? ", status strip not shown" : "");
+        }
+        Controls.Add(new MyGuiControlLabel(new Vector2(x + pw, top + 0.012f), text: what, textScale: 0.65f,
+            originAlign: MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER) { ColorMask = grey });
         preview = new Vector4(x, top + 0.035f, pw, h - 0.035f);
+        if (!s.Enabled)
+        {
+            // off: nothing is drawn in game, so nothing is drawn here (not the example ship)
+            Controls.Add(new MyGuiControlLabel(new Vector2(x + pw / 2, top + 0.035f + (h - 0.035f) / 2 - 0.012f), text: "Damage Control is off.", textScale: 0.8f,
+                originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER) { ColorMask = grey });
+            Controls.Add(new MyGuiControlLabel(new Vector2(x + pw / 2, top + 0.035f + (h - 0.035f) / 2 + 0.014f), text: "Tick Show Damage Control on the Panel tab.", textScale: 0.65f,
+                originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER) { ColorMask = grey });
+        }
     }
 
     private static Sandbox.Game.Entities.MyCubeGrid SafeGrid()
@@ -432,19 +497,22 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     private List<HudPanel> PreviewPanels()
     {
         var grid = MySession.Static != null ? SafeGrid() : null;
-        var list = grid != null ? HullOverlay.Panels(grid) : null;
+        bool scr = OnScreenPage;
+        var list = grid == null ? null : scr ? HullMonitor.ScreenFeed(grid)?.Panels : HullOverlay.Panels(grid);
         if (list == null || list.Count == 0)
         {
             var s = HullConfig.Current;
             PanelRenderer.StatusStyle = s.StatusStyle;
             HullRenderer.Pattern = s.PanelBackground; HullRenderer.PatternStrength = s.PanelBackgroundStrength; HullRenderer.InfoPattern = s.InfoBackground; HullRenderer.InfoPatternStrength = s.InfoBackgroundStrength;
-            list = HullTracker.Example().Feed(HullConfig.Theme, s.Combined, s.Minimal, s.DamageLines, s.LogLines, s.StatusBoard, s.ShipOnly).Panels;
+            int lay = scr ? s.ScreenLayout : LayoutOf(s);
+            list = HullTracker.Example().Feed(HullConfig.Theme, lay == 1 || lay == 2, lay == 2, s.DamageLines, s.LogLines, scr ? s.ScreenBoard : s.StatusBoard, lay == 3).Panels;
         }
         return list;
     }
 
     public override bool Draw()
     {
+        if (remake) { remake = false; RecreateControls(false); }
         if (!base.Draw()) return false;
         if (preview is Vector4 pv)
         {
@@ -458,7 +526,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                 overlay.Replay(0, 0);
 
                 // the slim status strip is left out here: it would take a whole slot (Place panels shows it)
-                var panels = PreviewPanels().FindAll(p => p.Key != HullSettings.StatusKey);
+                var panels = HullConfig.Current.Enabled ? PreviewPanels().FindAll(p => p.Key != HullSettings.StatusKey) : new List<HudPanel>();
                 if (panels.Count > 0)
                 {
                     var screen = MyGuiManager.GetSafeFullscreenRectangle();
@@ -555,6 +623,14 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         sep.AddHorizontal(new Vector2(labelX, y + 0.018f), controlX + CtrlW + 0.055f - labelX);
         Controls.Add(sep);
         y += RowH * 0.9f;
+    }
+
+    /// <summary>A line of plain grey text in the column.</summary>
+    private void Note(string text)
+    {
+        Controls.Add(new MyGuiControlLabel(new Vector2(labelX + 0.01f, y), text: text, textScale: 0.7f, originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER)
+            { ColorMask = new Vector4(0.75f, 0.75f, 0.75f, 1) });
+        y += RowH * 0.75f;
     }
 
     private void Label(string text, string tip)
