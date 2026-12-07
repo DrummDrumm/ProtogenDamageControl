@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ProtogenHullView;
 
@@ -28,6 +29,28 @@ public sealed class ShipSchematic
         /// <summary>The picture's size and block mapping (its pixels aren't kept).</summary>
         public ShipWireframe.Picture Map;
         public readonly List<(float X, float Y, float W, float H, HullState S)> Marks = new List<(float, float, float, float, HullState)>();
+        /// <summary>The worst-hit system blocks to name on this picture: each block's name, its box in fractions of the
+        /// picture and its state.</summary>
+        public readonly List<(string Label, float X, float Y, float W, float H, HullState S)> Faults = new List<(string, float, float, float, float, HullState)>();
+
+        public void SetFaultLabels(IEnumerable<(HullBlock Block, HullState State)> worst)
+        {
+            Faults.Clear();
+            if (Map == null || Map.IsEmpty || worst == null) return;
+            foreach (var (b, st) in worst)
+            {
+                var r = Map.Box(b);
+                float x0 = Math.Max(0, r.X), y0 = Math.Max(0, r.Y), x1 = Math.Min(1, r.X + r.W), y1 = Math.Min(1, r.Y + r.H);
+                if (x1 > x0 && y1 > y0) Faults.Add((b.Name ?? "", x0, y0, x1 - x0, y1 - y0, st));
+            }
+        }
+
+        /// <summary>The worst system faults of a list, at most <see cref="MaxFaultLabels"/>: lost, then not working, then most damaged.</summary>
+        public static List<(HullBlock Block, HullState State)> WorstOf(IEnumerable<(HullBlock Block, HullState State)> faults) =>
+            faults.Where(f => f.Block.IsSystem && f.State > HullState.Hull && !string.IsNullOrEmpty(f.Block.Name))
+                .OrderByDescending(f => f.State).ThenBy(f => f.Block.Kind).ThenBy(f => f.Block.Integrity).ThenBy(f => f.Block.Key, StringComparer.Ordinal)
+                .Take(MaxFaultLabels).ToList();
+        public const int MaxFaultLabels = 3;
         /// <summary>The ship's silhouette in this picture as row runs (fractions 0..1 of the picture): where the blocks are,
         /// for the styles that fill the hull or lay bars across it. Empty until SetFill.</summary>
         public readonly List<(float Y0, float Y1, float X0, float X1)> Fill = new List<(float, float, float, float)>();
@@ -164,7 +187,13 @@ public sealed class ShipSchematic
         if (Frames != null) foreach (var v in Frames) v.Marks.Clear();
         Still?.Marks.Clear();
         int h = 17;
-        foreach (var (b, st) in faults)
+        var all = faults as IList<(HullBlock Block, HullState State)> ?? faults.ToList();
+        var worst = View.WorstOf(all);
+        foreach (var v in Views) v.SetFaultLabels(worst);
+        if (Frames != null) foreach (var v in Frames) v.SetFaultLabels(worst);
+        Still?.SetFaultLabels(worst);
+        foreach (var (b, st) in worst) unchecked { h = h * 31 + (b.Name ?? "").GetHashCode(); }
+        foreach (var (b, st) in all)
         {
             if (st <= HullState.Hull) continue;
             if (plan != null && !plan.IsEmpty) { var r = plan.Box(b); PlanMarks.Add((r.X, r.Y, r.W, r.H, st)); }

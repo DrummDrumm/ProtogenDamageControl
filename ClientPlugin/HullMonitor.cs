@@ -159,6 +159,7 @@ internal static class HullMonitor
             HullRenderer.StyleName = HullConfig.Current.Style;
             HullRenderer.OutlineLook = false;      // the outline look was removed
             HullRenderer.ShowCallouts = HullConfig.Current.Labels;
+            HullRenderer.ShowFaultLabels = HullConfig.Current.DamageLabels;
             PanelRenderer.StatusStyle = HullConfig.Current.StatusStyle;
             HullRenderer.Pattern = HullConfig.Current.PanelBackground; HullRenderer.PatternStrength = HullConfig.Current.PanelBackgroundStrength; HullRenderer.InfoPattern = HullConfig.Current.InfoBackground; HullRenderer.InfoPatternStrength = HullConfig.Current.InfoBackgroundStrength;
             ShipWireframe.OutlineDrives = false;
@@ -170,7 +171,7 @@ internal static class HullMonitor
             {
                 s.IdentityStamp = ShipIdentity.Stamp;
                 var hs = HullConfig.Current;
-                s.Data = s.Tracker.Feed(HullConfig.Theme, hs.Combined, hs.Minimal, hs.DamageLines, hs.LogLines, hs.StatusBoard, hs.ShipOnly);
+                s.Data = s.Tracker.Feed(HullConfig.Theme, hs.Combined, hs.Minimal, hs.DamageLines, hs.LogLines, hs.StatusBoard, hs.ShipOnly, hs.LogOnly, hs.BoardDetail);
                 s.ScreenData = null;
                 s.DataVersion = s.Tracker.Version;
                 s.ThemeVersion = HullConfig.Version;
@@ -195,7 +196,7 @@ internal static class HullMonitor
             if (s.ScreenData == null)
             {
                 int layout = hs.ScreenLayout;
-                s.ScreenData = s.Tracker.Feed(HullConfig.Theme, layout == 1 || layout == 2, layout == 2, hs.DamageLines, hs.LogLines, hs.ScreenBoard, layout == 3);
+                s.ScreenData = s.Tracker.Feed(HullConfig.Theme, layout == 1 || layout == 2, layout == 2, hs.DamageLines, hs.LogLines, hs.ScreenBoard, layout == 3, layout == 4, hs.BoardDetail);
             }
             return s.ScreenData;
         }
@@ -892,11 +893,13 @@ internal static class HullMonitor
             s.ViewMarks[i] = marks;
             v.Marks.Clear();
             var t = s.Tracker;
-            foreach (var (blk, st) in t.Present.Where(x => x.State > HullState.Hull).Select(x => (x, x.State)).Concat(t.Missing.Select(x => (x, HullState.Missing))))
+            var faults = t.Present.Where(x => x.State > HullState.Hull).Select(x => (x, x.State)).Concat(t.Missing.Select(x => (x, HullState.Missing))).ToList();
+            foreach (var (blk, st) in faults)
             {
                 var r = v.Map.Box(blk);
                 v.Marks.Add((r.X, r.Y, r.W, r.H, st));
             }
+            v.SetFaultLabels(ShipSchematic.View.WorstOf(faults));
         }
         stamp = marks;
         return v;

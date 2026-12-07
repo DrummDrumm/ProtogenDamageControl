@@ -260,21 +260,48 @@ public static partial class HullRenderer
                                 float cellX = float.NaN, float cellW = 0)
     {
         PictureOnly(c, t, img, marks, view, label, x, y, w, h, k, alpha);
-        if (!Labelled(view)) return;
+        bool places = Labelled(view), faults = ShowFaultLabels && view != null && view.Faults.Count > 0;
+        if (!places && !faults) return;
         if (float.IsNaN(cellX)) { cellX = x; cellW = w; }
-        bool brief = false;
+        // the worst-hit blocks' names, each in its mark's colour
+        var named = new System.Collections.Generic.List<(string Label, float X, float Y, float W, float H)>();
+        var tints = new System.Collections.Generic.List<HudColor?>();
+        if (faults)
+            foreach (var f in view.Faults) { named.Add((FaultName(f.Label), f.X, f.Y, f.W, f.H)); tints.Add(MarkColor(t, f.S)); }
         if (w >= h)
         {
-            // under a wide picture: the full names if they fit side by side, short ones if not, none on a tiny picture
-            float full = 0, small = 0;
-            foreach (var m in view.Callouts)
+            if (places)
             {
-                full += c.TextWidth(m.Label, CalloutFont * k, false) + 5 * k;
-                small += c.TextWidth(ShipCallouts.Short(m.Label), CalloutFont * k, false) + 5 * k;
+                // under a wide picture: the full names if they fit side by side, short ones if not, none on a tiny picture
+                bool brief = false, fits = true;
+                float full = 0, small = 0;
+                foreach (var m in view.Callouts)
+                {
+                    full += c.TextWidth(m.Label, CalloutFont * k, false) + 5 * k;
+                    small += c.TextWidth(ShipCallouts.Short(m.Label), CalloutFont * k, false) + 5 * k;
+                }
+                if (full > cellW + 5 * k) { if (small > cellW + 5 * k) fits = false; brief = true; }
+                if (fits) Callouts(c, t, view.Callouts, null, false, x, y, w, h, cellX, cellW, y, h, k, alpha, brief);
             }
-            if (full > cellW + 5 * k) { if (small > cellW + 5 * k) return; brief = true; }
+            // over it: as many of the faults' names as fit side by side, the worst first
+            while (named.Count > 0)
+            {
+                float need = 0;
+                foreach (var m in named) need += c.TextWidth(m.Label, CalloutFont * k, false) + 5 * k;
+                if (need <= cellW + 5 * k) break;
+                named.RemoveAt(named.Count - 1); tints.RemoveAt(tints.Count - 1);
+            }
+            if (named.Count > 0) Callouts(c, t, named, tints.ToArray(), true, x, y, w, h, cellX, cellW, y, h, k, alpha);
         }
-        Callouts(c, t, view, x, y, w, h, cellX, cellW, y, h, k, alpha, brief);
+        else
+        {
+            // beside a tall picture: the places and the faults share the one column
+            var all = new System.Collections.Generic.List<(string Label, float X, float Y, float W, float H)>();
+            var cols = new System.Collections.Generic.List<HudColor?>();
+            if (places) foreach (var m in view.Callouts) { all.Add(m); cols.Add(null); }
+            all.AddRange(named); cols.AddRange(tints);
+            Callouts(c, t, all, cols.ToArray(), false, x, y, w, h, cellX, cellW, y, h, k, alpha);
+        }
     }
 
     private static void PictureOnly(ICanvas c, HudTheme t, string img, System.Collections.Generic.List<(float X, float Y, float W, float H, HullState S)> marks,

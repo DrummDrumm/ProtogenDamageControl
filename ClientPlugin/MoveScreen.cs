@@ -62,7 +62,7 @@ public sealed class MoveScreen : MyGuiScreenBase
             var s = HullConfig.Current;
             PanelRenderer.StatusStyle = s.StatusStyle;
             HullRenderer.Pattern = s.PanelBackground; HullRenderer.PatternStrength = s.PanelBackgroundStrength; HullRenderer.InfoPattern = s.InfoBackground; HullRenderer.InfoPatternStrength = s.InfoBackgroundStrength;
-            list = HullTracker.Example().Feed(HullConfig.Theme, s.Combined, s.Minimal, s.DamageLines, s.LogLines, s.StatusBoard, s.ShipOnly).Panels;
+            list = HullTracker.Example().Feed(HullConfig.Theme, s.Combined, s.Minimal, s.DamageLines, s.LogLines, s.StatusBoard, s.ShipOnly, s.LogOnly, s.BoardDetail).Panels;
         }
         themeVersion = HullConfig.Version;
         panels = list;

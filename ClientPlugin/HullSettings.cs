@@ -49,6 +49,14 @@ public sealed class HullSettings
     public bool Minimal;
     /// <summary>Only the ship's picture on screen: no panel, frame, background or text.</summary>
     public bool ShipOnly;
+    /// <summary>Only the damage log (with the status board): no ship picture on the HUD.</summary>
+    public bool LogOnly;
+    /// <summary>Under the status board, a line for each system with a fault: its worst block and what it needs.</summary>
+    public bool BoardDetail = true;
+    /// <summary>Name the worst-hit system blocks on the ship's pictures, with a line to each mark.</summary>
+    public bool DamageLabels = true;
+    /// <summary>The HUD's layout: 0 two panels, 1 one panel, 2 compact, 3 ship only, 4 log only.</summary>
+    public int Layout => ShipOnly ? 3 : LogOnly ? 4 : Minimal ? 2 : Combined ? 1 : 0;
     public int DamageLines = 2, LogLines = 3;
     /// <summary>The systems status board (an icon per critical system, green / amber / red / grey): "off", "panel" (a row
     /// at the top of the damage lines) or "own" (a slim strip of its own, hull.status, placed like the other panels).</summary>
@@ -108,12 +116,12 @@ public sealed class HullSettings
     /// <summary>What the second screen shows, apart from the HUD: its layout (hud = the HUD's own, two, one, compact,
     /// ship) and its status board (hud = the HUD's own, off, panel, own).</summary>
     public string SecondScreenLayout = "hud", SecondScreenBoard = "hud";
-    public static readonly string[] ScreenLayouts = { "hud", "two", "one", "compact", "ship" };
+    public static readonly string[] ScreenLayouts = { "hud", "two", "one", "compact", "ship", "log" };
     public static readonly string[] ScreenBoards = { "hud", "off", "panel", "own" };
     /// <summary>True when the second screen shows the same panels as the HUD.</summary>
     public bool ScreenAsHud => SecondScreenLayout == "hud" && SecondScreenBoard == "hud";
-    /// <summary>The layout on the second screen: 0 two panels, 1 one panel, 2 compact, 3 ship only.</summary>
-    public int ScreenLayout => SecondScreenLayout == "hud" ? (ShipOnly ? 3 : Minimal ? 2 : Combined ? 1 : 0) : Math.Max(0, Array.IndexOf(ScreenLayouts, SecondScreenLayout) - 1);
+    /// <summary>The layout on the second screen: 0 two panels, 1 one panel, 2 compact, 3 ship only, 4 log only.</summary>
+    public int ScreenLayout => SecondScreenLayout == "hud" ? Layout : Math.Max(0, Array.IndexOf(ScreenLayouts, SecondScreenLayout) - 1);
     /// <summary>The status board on the second screen: off, panel or own.</summary>
     public string ScreenBoard => SecondScreenBoard == "hud" ? StatusBoard : SecondScreenBoard;
     /// <summary>The static view in use (1..4), and the four saved ones: "turn,roll,tilt" in degrees each, split by |; an
@@ -223,14 +231,14 @@ public sealed class HullSettings
         var d = new HullSettings();
         Enabled = d.Enabled; Theme = d.Theme; ToggleKey = d.ToggleKey;
         HideWithGameHud = d.HideWithGameHud; ShowInFirstPerson = d.ShowInFirstPerson; ShowOnFoot = d.ShowOnFoot; MouseOnPanels = d.MouseOnPanels; ShowOnFootRange = d.ShowOnFootRange;
-        Combined = d.Combined; Minimal = d.Minimal; ShipOnly = d.ShipOnly; DamageLines = d.DamageLines; LogLines = d.LogLines; Wireframe = d.Wireframe; Turn3D = d.Turn3D; SaveAhead = d.SaveAhead;
+        Combined = d.Combined; Minimal = d.Minimal; ShipOnly = d.ShipOnly; LogOnly = d.LogOnly; BoardDetail = d.BoardDetail; DamageLines = d.DamageLines; LogLines = d.LogLines; Wireframe = d.Wireframe; Turn3D = d.Turn3D; SaveAhead = d.SaveAhead;
         Pictures = d.Pictures; ShipLook = d.ShipLook; Style = d.Style; ShipHighlight = d.ShipHighlight; Spin = d.Spin; Yaw = d.Yaw; TurnAxis = d.TurnAxis; TurnRoll = d.TurnRoll; TurnTilt = d.TurnTilt; TurnLevel = d.TurnLevel; StaticView = d.StaticView; StaticViews = d.StaticViews; FastDraw = d.FastDraw; GpuDraw = d.GpuDraw; ShipColor = d.ShipColor; CompressPictures = d.CompressPictures; ClassFootnote = d.ClassFootnote; HullBar = d.HullBar;
         TransparentHud = d.TransparentHud; LcdApps = d.LcdApps; TransparentLcd = d.TransparentLcd;
         LcdViews = DefaultLcdViews();
         StatusBoard = d.StatusBoard; StatusStyle = d.StatusStyle;
         PanelBackground = d.PanelBackground; PanelBackgroundStrength = d.PanelBackgroundStrength;
         InfoBackground = d.InfoBackground; InfoBackgroundStrength = d.InfoBackgroundStrength;
-        Labels = d.Labels; OutlineDrives = d.OutlineDrives;
+        Labels = d.Labels; DamageLabels = d.DamageLabels; OutlineDrives = d.OutlineDrives;
     }
 
     public void Normalize()
@@ -389,6 +397,9 @@ public static class HullSettingsStore
             case "Combined": s.Combined = Bool(v, s.Combined); break;
             case "Minimal": s.Minimal = Bool(v, s.Minimal); break;
             case "ShipOnly": s.ShipOnly = Bool(v, s.ShipOnly); break;
+            case "LogOnly": s.LogOnly = Bool(v, s.LogOnly); break;
+            case "BoardDetail": s.BoardDetail = Bool(v, s.BoardDetail); break;
+            case "DamageLabels": s.DamageLabels = Bool(v, s.DamageLabels); break;
             case "StatusBoard": s.StatusBoard = v; break;
             case "StatusStyle": s.StatusStyle = v; break;
             case "Background": s.PanelBackground = v; break;
@@ -467,6 +478,9 @@ public static class HullSettingsStore
         W(sb, "Combined", s.Combined);
         W(sb, "Minimal", s.Minimal);
         W(sb, "ShipOnly", s.ShipOnly);
+        W(sb, "LogOnly", s.LogOnly);
+        W(sb, "BoardDetail", s.BoardDetail);
+        W(sb, "DamageLabels", s.DamageLabels);
         W(sb, "StatusBoard", s.StatusBoard);
         W(sb, "StatusStyle", s.StatusStyle);
         W(sb, "Background", s.PanelBackground);

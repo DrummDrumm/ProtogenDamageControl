@@ -83,6 +83,15 @@ public static partial class HullRenderer
 {
     /// <summary>Label the command deck, engineering and the main drives on the ship's pictures (the settings' Labels).</summary>
     public static bool ShowCallouts = true;
+    /// <summary>Name the worst-hit system blocks on the ship's pictures (the settings' DamageLabels).</summary>
+    public static bool ShowFaultLabels = true;
+
+    /// <summary>A block's name short enough for a label on the picture.</summary>
+    private static string FaultName(string name)
+    {
+        name = (name ?? "").Trim();
+        return name.Length > 18 ? name.Substring(0, 16).TrimEnd() + ".." : name;
+    }
 
     /// <summary>Space between pictures, panel units: more when their labels are shown under them.</summary>
     private static float Gap => PicGap + (ShowCallouts ? 9 : 0);
@@ -90,12 +99,13 @@ public static partial class HullRenderer
     private const float CalloutFont = 6.2f;
 
     /// <summary>The labels of one picture, with dashed leaders from each place: under a wide picture, beside a tall one.</summary>
-    private static void Callouts(ICanvas c, HudTheme t, ShipSchematic.View view, float x, float y, float w, float h,
+    /// <summary>tint: a colour for each label, null for the style's own; a tinted label is a fault's, whose mark is
+    /// already drawn, so it gets no brackets. above: the labels go over a wide picture instead of under it.</summary>
+    private static void Callouts(ICanvas c, HudTheme t, List<(string Label, float X, float Y, float W, float H)> list, HudColor?[] tint, bool above,
+                                 float x, float y, float w, float h,
                                  float cellX, float cellW, float cellY, float cellH, float k, float alpha, bool brief = false)
     {
-        var list = view.Callouts;
-        var col = cur != ShipStyle.Classic && !OutlineLook ? pal.Text : t.Main;
-        var lead = col.WithAlpha(0.6f * alpha); var text = col.WithAlpha(0.95f * alpha); var mark = col.WithAlpha(0.85f * alpha);
+        var own = cur != ShipStyle.Classic && !OutlineLook ? pal.Text : t.Main;
         float fs = CalloutFont * k, th = Math.Max(1, 0.6f * k);
         bool wide = w >= h;
         int n = list.Count;
@@ -117,18 +127,31 @@ public static partial class HullRenderer
         for (int i = 0; i < n; i++)
         {
             var m = list[i];
+            bool fault = tint != null && tint[i].HasValue;
+            var col = fault ? tint[i].Value : own;
+            var lead = col.WithAlpha(0.6f * alpha); var text = col.WithAlpha(0.95f * alpha); var mark = col.WithAlpha(0.85f * alpha);
             float bx = x + m.X * w, by = y + m.Y * h, bw = Math.Max(4 * k, m.W * w), bh = Math.Max(4 * k, m.H * h);
             bx -= (bw - m.W * w) / 2; by -= (bh - m.H * h) / 2;
             float cx = bx + bw / 2, cy = by + bh / 2;
             // corner brackets round the place, and a dot where the leader starts
             float tk = Math.Min(Math.Min(bw, bh) * 0.35f, 5 * k);
-            c.Rect(bx, by, tk, th, mark); c.Rect(bx, by, th, tk, mark);
-            c.Rect(bx + bw - tk, by, tk, th, mark); c.Rect(bx + bw - th, by, th, tk, mark);
-            c.Rect(bx, by + bh - th, tk, th, mark); c.Rect(bx, by + bh - tk, th, tk, mark);
-            c.Rect(bx + bw - tk, by + bh - th, tk, th, mark); c.Rect(bx + bw - th, by + bh - tk, th, tk, mark);
+            if (!fault)
+            {
+                c.Rect(bx, by, tk, th, mark); c.Rect(bx, by, th, tk, mark);
+                c.Rect(bx + bw - tk, by, tk, th, mark); c.Rect(bx + bw - th, by, th, tk, mark);
+                c.Rect(bx, by + bh - th, tk, th, mark); c.Rect(bx, by + bh - tk, th, tk, mark);
+                c.Rect(bx + bw - tk, by + bh - th, tk, th, mark); c.Rect(bx + bw - th, by + bh - tk, th, tk, mark);
+            }
             float d = Math.Max(2, 1.6f * k);
             c.Rect(cx - d / 2, cy - d / 2, d, d, mark);
-            if (wide)
+            if (wide && above)
+            {
+                float ly = y - 2.5f * k;
+                Dashes(c, cx, ly, cx, cy - d, lead, th, k);
+                if (Math.Abs(pos[i] - cx) > 1) Dashes(c, Math.Min(cx, pos[i]), ly, Math.Max(cx, pos[i]), ly, lead, th, k);
+                c.Text(m.Label, pos[i], ly - 1.2f * k - fs * 1.15f, fs, text, TextAlign.Center, false);
+            }
+            else if (wide)
             {
                 float ly = y + h + 2.5f * k;
                 Dashes(c, cx, cy + d, cx, ly, lead, th, k);

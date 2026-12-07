@@ -92,10 +92,10 @@ internal static class Program
 
     private static readonly HashSet<string> missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-    private static FrameList Record(GdiPainter measurer, int w, int h, string themeName, bool combined, string board)
+    private static FrameList Record(GdiPainter measurer, int w, int h, string themeName, bool combined, string board, bool logOnly = false)
     {
         var theme = HudTheme.Presets().FirstOrDefault(t => string.Equals(t.Name, themeName, StringComparison.OrdinalIgnoreCase)) ?? HudTheme.Presets()[0];
-        var panels = HullTracker.Example().Feed(theme, combined, false, 4, 4, board).Panels;
+        var panels = HullTracker.Example().Feed(theme, combined, false, 4, 4, board, false, logOnly, true).Panels;
         var r = new PanelRenderer(theme) { Background = true };
         var list = new FrameList();
         list.Clear(w, h);
@@ -117,7 +117,7 @@ internal static class Program
         using (var painter = new GdiPainter { Log = Console.WriteLine })
         using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
         {
-            var list = Record(measurer, w, h, theme, combined, args.Length > 7 ? args[7] : "off");
+            var list = Record(measurer, w, h, theme, combined, args.Length > 7 ? args[7] : "off", args.Length > 6 && args[6] == "log");
             var sw = System.Diagnostics.Stopwatch.StartNew();
             using (var g = Graphics.FromImage(bmp)) painter.Paint(g, list);
             double first = sw.Elapsed.TotalMilliseconds;

@@ -406,6 +406,34 @@ public sealed class HullTracker
         return list;
     }
 
+    /// <summary>
+    /// What each faulty system needs, for under the status board: one line a system, naming its worst block (lost, then
+    /// not working, then most damaged), what to do about it, and how many more of that system have a fault.
+    /// </summary>
+    public List<HudItem> SystemNotes()
+    {
+        var list = new List<HudItem>();
+        void Add(string label, Func<HullBlock, bool> pick)
+        {
+            var bad = Missing.Where(pick).Select(b => (Block: b, State: HullState.Missing))
+                .Concat(Present.Where(b => pick(b) && b.State != HullState.Hull).Select(b => (Block: b, State: b.State)))
+                .OrderByDescending(x => x.State).ThenBy(x => x.Block.Integrity).ThenBy(x => x.Block.Name, StringComparer.Ordinal).ToList();
+            if (bad.Count == 0) return;
+            var (w, st) = bad[0];
+            // not working means under the block's functional line: it needs welding, as a damaged one does
+            string need = st == HullState.Missing ? "LOST, rebuild" : st == HullState.Offline ? "BROKEN, weld" : Pct(w.Integrity) + ", weld";
+            bool major = st != HullState.Damaged || w.Integrity < 0.5f;
+            list.Add(new HudItem { Kind = ItemKind.Row, Label = label + "  " + w.Name, Value = need + (bad.Count > 1 ? "  +" + (bad.Count - 1) : ""), Color = PanelRenderer.StatusColors[major ? 2 : 1] });
+        }
+        Add("DRIVE", b => b.Kind == HullKind.Drive);
+        Add("RCS", b => b.Kind == HullKind.Rcs || b.Kind == HullKind.Gyro);
+        Add("POWER", b => b.Kind == HullKind.Power);
+        Add("TANKS", b => b.Kind == HullKind.Tank);
+        Add("HELM", b => b.Kind == HullKind.Control);
+        Add("WEAPON", b => b.Kind == HullKind.Weapon);
+        return list;
+    }
+
     /// <summary>The two panels as a feed, drawn in the player's theme like any script's. Combined: one "Damage Control"
     /// panel (key hull.view) with the hull picture on top and the damage log under it.</summary>
     /// <param name="minimal">One panel with only what's wrong: <paramref name="worstN"/> worst blocks and <paramref name="logN"/>
@@ -413,7 +441,8 @@ public sealed class HullTracker
     /// <summary>Show the "Hull intact" bar with its block count (the settings' HullBar).</summary>
     public static bool ShowIntact = true;
 
-    public FeedData Feed(HudTheme t, bool combined = false, bool minimal = false, int worstN = WorstShow, int logN = LogShow, string board = "off", bool shipOnly = false)
+    public FeedData Feed(HudTheme t, bool combined = false, bool minimal = false, int worstN = WorstShow, int logN = LogShow, string board = "off", bool shipOnly = false,
+                         bool logOnly = false, bool detail = false)
     {
         if (shipOnly)
         {
@@ -422,13 +451,15 @@ public sealed class HullTracker
             only.Panels.Add(new HudPanel { Key = ViewKey, FeedId = FeedId, PanelId = "view", Title = "Hull", Hull = View, Bare = true });
             return only;
         }
+        // log only: the damage log's panel alone (the status board in it, or as its own strip), no picture
+        if (logOnly) { combined = false; minimal = false; }
         if (minimal) combined = true;
         else { worstN = WorstShow; logN = LogShow; }
         var data = new FeedData { Id = FeedId, Name = "Damage control", Ttl = 0 };
         string status = Faults == 0 && ArmorHit + ArmorLost == 0 ? "ALL CLEAR" : Faults == 0 ? "ARMOUR" : Faults + (Faults == 1 ? " FAULT" : " FAULTS");
 
         var view = new HudPanel { Key = ViewKey, FeedId = FeedId, PanelId = "view", Title = combined ? "Damage Control" : "Hull", Right = status, Hull = View, Footnote = ShipIdentity.Footnote };
-        data.Panels.Add(view);
+        if (!logOnly) data.Panels.Add(view);
 
         var log = combined ? view : new HudPanel { Key = LogKey, FeedId = FeedId, PanelId = "log", Title = "Damage Control", Right = status };
         var systems = board == "panel" || board == "own" ? Systems() : new List<HudItem>();
@@ -438,6 +469,8 @@ public sealed class HullTracker
             if (combined) log.Items.Add(new HudItem { Kind = ItemKind.Separator });
             log.Items.AddRange(systems);
         }
+        // what each faulty system needs: under the board's icons, or in this panel when the board is a strip of its own
+        if (detail && !minimal && systems.Count > 0) log.Items.AddRange(SystemNotes());
         int total = Present.Count + Missing.Count;
         int ok = Present.Count(b => b.State == HullState.Hull);
         if (total > 0 && ShowIntact)

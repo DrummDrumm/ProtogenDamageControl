@@ -333,8 +333,20 @@ public class HullSession : MySessionComponentBase
                 Say(a == "one" ? "Hull and damage log in one Damage Control panel." : "Hull view and Damage Control as two panels.");
                 break;
             case "shiponly": case "bare":
-                HullConfig.Change(s => s.ShipOnly = !s.ShipOnly);
+                HullConfig.Change(s => { s.ShipOnly = !s.ShipOnly; if (s.ShipOnly) s.LogOnly = false; });
                 Say(HullConfig.Current.ShipOnly ? "Hull panel: the ship's picture only, no panel round it." : "Hull panel: the panel is back.");
+                break;
+            case "logonly":
+                HullConfig.Change(s => { s.LogOnly = !s.LogOnly; if (s.LogOnly) s.ShipOnly = false; });
+                Say(HullConfig.Current.LogOnly ? "Damage Control: the damage log only, no ship picture." : "Damage Control: the ship's picture is back.");
+                break;
+            case "boarddetail": case "details":
+                HullConfig.Change(s => s.BoardDetail = !s.BoardDetail);
+                Say(HullConfig.Current.BoardDetail ? "Status board: a line for each faulty system, with what it needs." : "Status board: icons only.");
+                break;
+            case "damagelabels": case "faultlabels":
+                HullConfig.Change(s => s.DamageLabels = !s.DamageLabels);
+                Say(HullConfig.Current.DamageLabels ? "Ship pictures: the worst-hit blocks are named." : "Ship pictures: damage marks without names.");
                 break;
             case "minimal":
                 HullConfig.Change(s => s.Minimal = !s.Minimal);
@@ -432,7 +444,7 @@ public class HullSession : MySessionComponentBase
                 var n = HullConfig.Current;
                 Say("Second screen: " + SecondScreen.State + ". Sharing with the System Map: " + n.SecondScreenShare + (n.SecondScreenShare == "off" ? "" : " " + n.SecondScreenSharePercent + "%") +
                     ". On the HUD too: " + (n.SecondScreenHud ? "yes" : "no") + ". Layout: " + n.SecondScreenLayout + ". Status board: " + n.SecondScreenBoard + ". " +
-                    Prefix + " screen on|off, share off|left|right|top|bottom [percent], hud, monitor <n>, layout hud|two|one|compact|ship, board hud|off|panel|own.");
+                    Prefix + " screen on|off, share off|left|right|top|bottom [percent], hud, monitor <n>, layout hud|two|one|compact|ship|log, board hud|off|panel|own.");
                 break;
             }
             case "gputest": case "drawtest":

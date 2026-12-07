@@ -27,9 +27,9 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     public const int HelpPage_ = 4;
     private static readonly string[] Turns = { "0°", "90°", "180°", "270°" };
     /// <summary>The Layout choice: what Combined, Minimal and ShipOnly add up to on the HUD.</summary>
-    private static readonly string[] Layouts = { "Two panels", "One panel", "Compact", "Ship only" };
-    private static int LayoutOf(HullSettings s) => s.ShipOnly ? 3 : s.Minimal ? 2 : s.Combined ? 1 : 0;
-    private static readonly string[] ScreenLayouts = { "Same as the HUD", "Two panels", "One panel", "Compact", "Ship only" };
+    private static readonly string[] Layouts = { "Two panels", "One panel", "Compact", "Ship only", "Log only" };
+    private static int LayoutOf(HullSettings s) => s.Layout;
+    private static readonly string[] ScreenLayouts = { "Same as the HUD", "Two panels", "One panel", "Compact", "Ship only", "Log only" };
     private static readonly string[] ScreenBoards = { "Same as the HUD", "Off", "In the panel", "Own strip" };
     /// <summary>The Screen tab's preview shows the second screen's panels, the other tabs' the HUD's.</summary>
     private static bool OnScreenPage => Pages[page] == "Screen";
@@ -155,10 +155,11 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             "Two panels: the ship's picture and the damage log as two panels you can place apart.\n" +
             "One panel: both together in one Damage Control panel.\n" +
             "Compact: one panel with the picture and only what is wrong under it; you pick how many lines.\n" +
-            "Ship only: just the ship's picture with its damage marks, no panel, title, frame, background or text (/hull shiponly).",
+            "Ship only: just the ship's picture with its damage marks, no panel, title, frame, background or text (/hull shiponly).\n" +
+            "Log only: the damage log and the status board, without the ship's picture (/hull logonly).",
             Layouts, layout, i =>
             {
-                Set(x => { x.ShipOnly = i == 3; x.Minimal = i == 2; if (i < 3) x.Combined = i != 0; });
+                Set(x => { x.ShipOnly = i == 3; x.LogOnly = i == 4; x.Minimal = i == 2; if (i < 3) x.Combined = i != 0; });
                 remake = true;
             });
         if (layout == 3)
@@ -177,6 +178,9 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             "Solid badges: coloured tiles. Ring gauges: a ring showing how much still works, with a count. Slim line: one text-high row.",
             new[] { "Game icons", "Line art", "Solid badges", "Ring gauges", "Slim line" }, Math.Max(0, Array.IndexOf(PanelRenderer.StatusStyles, s.StatusStyle)),
             i => Set(x => x.StatusStyle = PanelRenderer.StatusStyles[i]));
+        if (layout != 2)
+            Check("Board details", "Under the status board, a line for each system with a fault: its worst block, what it needs (rebuild or weld) " +
+                "and how many more of that system have a fault (/hull details).", s.BoardDetail, v => Set(x => x.BoardDetail = v));
         if (layout == 2)
         {
             // only Compact takes these: the other layouts list the worst four blocks and six log lines
@@ -323,6 +327,9 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         }
         CheckFirst("Labels", "Label the command deck, engineering and the main drives on the ship's pictures, with a dashed line to each.",
             s.Labels, v => Set(x => x.Labels = v));
+        CheckFirst("Damage labels", "Name the worst-hit system blocks on the ship's pictures (up to three: lost first, then not working, then most damaged), " +
+            "each in its mark's colour with a dashed line to the mark (/hull damagelabels).",
+            s.DamageLabels, v => Set(x => x.DamageLabels = v));
     }
 
     /// <summary>The LCD tab: the apps, and the sides each of the four view apps shows.</summary>
@@ -384,7 +391,8 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             "Two panels: the ship's picture and the damage log side by side.\n" +
             "One panel: both in one Damage Control panel.\n" +
             "Compact: the picture with only what is wrong under it (the Panel tab's line counts).\n" +
-            "Ship only: just the ship's picture with its damage marks.",
+            "Ship only: just the ship's picture with its damage marks.\n" +
+            "Log only: the damage log and the status board, without the picture.",
             ScreenLayouts, Math.Max(0, Array.IndexOf(HullSettings.ScreenLayouts, s.SecondScreenLayout)),
             i => { Set(x => x.SecondScreenLayout = HullSettings.ScreenLayouts[i]); remake = true; });
         Combo("Status board", "The status board on the second screen, whatever the HUD shows (/hull screen board). " +
@@ -505,7 +513,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             PanelRenderer.StatusStyle = s.StatusStyle;
             HullRenderer.Pattern = s.PanelBackground; HullRenderer.PatternStrength = s.PanelBackgroundStrength; HullRenderer.InfoPattern = s.InfoBackground; HullRenderer.InfoPatternStrength = s.InfoBackgroundStrength;
             int lay = scr ? s.ScreenLayout : LayoutOf(s);
-            list = HullTracker.Example().Feed(HullConfig.Theme, lay == 1 || lay == 2, lay == 2, s.DamageLines, s.LogLines, scr ? s.ScreenBoard : s.StatusBoard, lay == 3).Panels;
+            list = HullTracker.Example().Feed(HullConfig.Theme, lay == 1 || lay == 2, lay == 2, s.DamageLines, s.LogLines, scr ? s.ScreenBoard : s.StatusBoard, lay == 3, lay == 4, s.BoardDetail).Panels;
         }
         return list;
     }

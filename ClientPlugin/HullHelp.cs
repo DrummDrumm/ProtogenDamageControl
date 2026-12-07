@@ -13,8 +13,10 @@ public static class HullHelp
 
         ("READING THE PANEL",
             "- The picture is your own ship, drawn from its blocks' models as 3D line art: turning slowly, or held as a still (a snapshot).\n" +
-            "- Marks on the picture: damaged blocks (hurt but working), offline blocks (off, unpowered or broken) and lost blocks (gone since the baseline). Their colours are in the legend.\n" +
+            "- Marks on the picture: damaged blocks (hurt but working), offline blocks (too damaged to work) and lost blocks (gone since the baseline). Their colours are in the legend.\n" +
+            "- Damage labels (Pictures tab, /hull damagelabels) name the worst-hit system blocks on the picture, up to three, each in its mark's colour with a dashed line to the mark.\n" +
             "- Under the picture: the worst-hit blocks, then the latest lines of the damage log.\n" +
+            "- Log only (Layout on the Panel tab, /hull logonly) shows the damage log and the status board without the ship's picture.\n" +
             "- Ship only (Layout on the Panel tab, /hull shiponly) takes away the panel, its title, frame, background and text: only the ship's picture is on screen, with its damage marks and labels.\n" +
             "- The footnote shows the ship's class (its ship core class on servers with ship cores, else large ship, small ship or station), when Class footnote is on.\n" +
             "- Hull intact bar (Panel tab, /hull intact) shows or leaves out the Hull intact bar and its block count."),
@@ -35,6 +37,7 @@ public static class HullHelp
             "- Green: all good. Amber: some damage, but everything still works.\n" +
             "- Red: a block is lost, broken or under half its integrity (for the hull: more than a quarter of the armour hurt or gone).\n" +
             "- Grey, struck through: none of that system is left working.\n" +
+            "- Board details (Panel tab, /hull details) adds a line under the board for each system with a fault: its worst block, what it needs (LOST, rebuild; BROKEN, weld; or its integrity, weld) and how many more of that system have a fault (+2).\n" +
             "- Status board (Panel tab) puts it in the panel, makes it a slim strip of its own that you place with Place panels, or turns it off. /hull board does the same.\n" +
             "- Board style picks how it is drawn (/hull board icons, lines, badges, rings or slim):\n" +
             "    Game icons: your own blocks' pictures from the build menu, tinted. Line art: thin outlines. Solid badges: coloured tiles.\n" +
@@ -86,7 +89,7 @@ public static class HullHelp
             "- In game, holding Ctrl+Alt (the mouse key all the Protogen plugins share) does the same to the panels in place.\n" +
             "- Right click hides or shows it. Enter saves, Esc cancels; both take you back to the settings window when you came from it.\n" +
             "- A panel keeps its centre when you change its size.\n" +
-            "- Layout (Panel tab) picks how many panels there are: Two panels has the hull and the damage log apart, to place each on its own; One panel has them together in Damage Control; Compact is one panel with only what is wrong, with as many lines as you pick; Ship only is just the ship's picture."),
+            "- Layout (Panel tab) picks how many panels there are: Two panels has the hull and the damage log apart, to place each on its own; One panel has them together in Damage Control; Compact is one panel with only what is wrong, with as many lines as you pick; Ship only is just the ship's picture; Log only is the damage log without the picture."),
 
         ("CHAT COMMANDS",
             "/hull lists them all. The common ones:\n" +

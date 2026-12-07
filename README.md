@@ -20,8 +20,8 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 - Sit in a cockpit and the panel shows up. With the defaults, the hull and the damage log share one **Damage Control** panel in the top right.
 - **Ctrl+Shift+\\** shows or hides the panel.
 - **Settings window:** press **Config** next to the plugin in Pulsar, or type `/hull settings` in game. It has five tabs:
-  - **Panel:** on/off, one or two panels, the status board, the number of damage and log lines, when the panel shows, the show/hide key, and buttons for Place panels, Reset baseline and Clear log.
-  - **Pictures:** a large preview, style, ship look, ship colour, theme, turning or a snapshot still, turn, roll and tilt sliders, four static views, and labels.
+  - **Panel:** on/off, the layout (two panels, one panel, compact, ship only or log only), the status board and its details, the number of damage and log lines, when the panel shows, the show/hide key, and buttons for Place panels, Reset baseline and Clear log.
+  - **Pictures:** a large preview, style, ship look, ship colour, theme, turning or a snapshot still, turn, roll and tilt sliders, four static views, labels and damage labels.
   - **LCD:** the LCD apps, transparent LCD backgrounds, and what each of the four view apps shows.
   - **Screen:** the panels on a second screen, alone or beside the System Map (see **Second screen**).
   - **Help:** how to use the plugin (`/hull help` opens it straight away).
@@ -49,9 +49,12 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 | `board icons / lines / badges / rings / slim` | The status board's style. |
 | `intact` | Shows or hides the "Hull intact" bar with its block count (`[Hull] HullBar`; also **Hull intact bar** on the Panel tab). |
 | `labels` | Labels the command deck, engineering and the main drives on the pictures, or not. |
+| `damagelabels` | Names the worst-hit system blocks on the pictures, or not. |
+| `details` | Under the status board, a line for each faulty system with what it needs, or not. |
 | `snapshot [degrees]` | Holds the 3D line art as a still, drawn large and sharp: the angle on show, or the one given (0 = from starboard, 90 = from ahead). |
 | `color <name>` | The ship's line colour: `theme`, `cyan`, `amber`, `phosphor`, `mono`, `cream` (the Scan style's own) or `red` (the MCRN theme's own). `[Hull] ShipColor`. |
 | `shiponly` | Only the ship's picture on screen: no panel, title, frame, background or text. |
+| `logonly` | Only the damage log and the status board: no ship picture. |
 | `view <1-4>` | Shows that static view: a still with its own turn, roll and tilt, kept as you change it. `[Hull] StaticView`, `StaticViews`. |
 | `roll <degrees>` | Rolls the ship about its length in the 3D line art, -180 to 180 in steps of 6. The turning view always turns like a turntable. `[Hull] TurnRoll`. |
 | `tilt <degrees>` | Tilts the 3D view, -90 to 90 in steps of 6. |
@@ -68,7 +71,7 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 | `screen share off / left / right / top / bottom [10-70]` | Shares that monitor with the System Map: the side the panels take, and how much of it in percent. |
 | `screen hud [on / off]` | Keeps the panels on the HUD too while they are on the second screen. |
 | `screen monitor <n>` | Which monitor the window fills (0 = the last one it was on). |
-| `screen layout hud / two / one / compact / ship` | The second screen's own layout: the HUD's, two panels, one panel, compact or the ship only. |
+| `screen layout hud / two / one / compact / ship / log` | The second screen's own layout: the HUD's, two panels, one panel, compact, the ship only or the log only. |
 | `screen board hud / off / panel / own` | The second screen's own status board: the HUD's, none, in the panel or a strip of its own. |
 | `gpu [on / off]` | Draws the line art on the graphics card (default) or on the processor. With no word it says which. |
 | `gputest` | Times a whole turning set of the ship you fly both ways and says the result in chat. |
@@ -117,6 +120,7 @@ The four drawn styles are previewed in `docs\status-board-styles.png`. The icons
 **Status board** on the Panel tab (`[Hull] StatusBoard=off / panel / own`) turns it off, puts it in the panel above the damage lines (the default), or makes it a slim strip of its own (`[Panel hull.status]`) that you place with Place panels. The LCD damage log shows it too unless it is off.
 
 ## Labels
+- **Damage labels** (`DamageLabels`) name the worst-hit system blocks on each picture, up to three: lost ones first, then ones too damaged to work, then the most damaged. Each name is in its mark's colour, with a dashed leader to the mark: over a wide picture, beside a tall one. Names that don't fit side by side are left out, the least bad first.
 - **Labels** (`Labels`) point out the command deck (the main group of cockpits), engineering (the largest group of reactors and batteries) and the main drives on each picture, with dashed leaders. Small pictures use CMD, ENG and DRV; the front and rear views have none.
 
 ## LCD apps
@@ -213,7 +217,7 @@ Built in: Amber, Cyan, Classic, Phosphor, Mono, UNN, MCRN, OPA, Corporate (each 
 Everything is in `Storage\ProtogenDamageControl\` under the game's user data folder (normally `%AppData%\SpaceEngineers`; with `-appdata`, the folder you gave):
 - `ProtogenHullView.ini` holds the settings:
   - `[General]`: Enabled, Theme, ToggleKey, HideWithGameHud, ShowInFirstPerson, ShowOnFoot, ShowOnFootRange
-  - `[Hull]`: Combined, Minimal, ShipOnly, StatusBoard, StatusStyle, Background, BackgroundStrength, InfoBackground, InfoBackgroundStrength, HullBar, DamageLines, LogLines, Pictures, ShipLook, Labels, OutlineDrives, Spin, Yaw, TurnAxis, TurnTilt, ClassFootnote, TransparentHud, LcdApps, TransparentLcd, LcdView1 to LcdView4
+  - `[Hull]`: Combined, Minimal, ShipOnly, LogOnly, BoardDetail, DamageLabels, StatusBoard, StatusStyle, Background, BackgroundStrength, InfoBackground, InfoBackgroundStrength, HullBar, DamageLines, LogLines, Pictures, ShipLook, Labels, OutlineDrives, Spin, Yaw, TurnAxis, TurnTilt, ClassFootnote, TransparentHud, LcdApps, TransparentLcd, LcdView1 to LcdView4
   - `[Panel hull.view]`, `[Panel hull.log]` and `[Panel hull.status]`: where each panel goes
   - `[Theme …]`: custom themes
   - The plugin reloads the file when it changes on disk.
