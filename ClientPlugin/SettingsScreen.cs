@@ -212,8 +212,9 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                 binding = true;
                 SharedCursor.BeginCapture();
                 RecreateControls(false);
-            }),
-            (mapView ? "Screen map: on" : "Screen map: off",
+            }));
+        // a row of its own: three labels don't fit side by side
+        Buttons((mapView ? "Screen map: on" : "Screen map: off",
                 "Show the whole screen to scale in the preview: these panels where they are on the HUD, the other Protogen plugins' HUD panels as blue outlines and the game's own HUD parts in grey " +
                 "(faint when hidden now; dashed for ones that only show for a while, like a target view), so you can keep them apart. Place panels shows the same outlines over the game.", () =>
             {
@@ -527,7 +528,9 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         overlay.Rect(mx, my, mw, 1, edge); overlay.Rect(mx, my + mh - 1, mw, 1, edge); overlay.Rect(mx, my, 1, mh, edge); overlay.Rect(mx + mw - 1, my, 1, mh, edge);
         foreach (var a in HudAreas.Others())
         {
-            float rx = mx + a.Item3.X * mw, ry = my + a.Item3.Y * mh, rw = a.Item3.Z * mw, rh = a.Item3.W * mh;
+            // kept on the map (an area can hang off the screen's edge)
+            float rx = mx + Math.Max(0, a.Item3.X) * mw, ry = my + Math.Max(0, a.Item3.Y) * mh;
+            float rw = Math.Min(mx + mw, mx + (a.Item3.X + a.Item3.Z) * mw) - rx, rh = Math.Min(my + mh, my + (a.Item3.Y + a.Item3.W) * mh) - ry;
             if (rw < 2 || rh < 2 || a.Item3.Z * a.Item3.W > 0.9f) continue;      // not what covers the whole screen
             HudAreas.Draw(overlay, a, new RectangleF(rx, ry, rw, rh), 9, 1, false);
         }

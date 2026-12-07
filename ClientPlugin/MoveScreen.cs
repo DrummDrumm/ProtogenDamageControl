@@ -182,8 +182,11 @@ public sealed class MoveScreen : MyGuiScreenBase
                 overlay.Replay(0, 0);
             }
             overlay.Clear();
-            overlay.Text("HULL VIEW: drag to move | wheel = size | Shift+wheel = width | right click = hide/show | Enter = save | Esc = cancel",
-                sr.Left + sr.Width / 2f, sr.Bottom - 40, 18, theme.Text, TextAlign.Center, false);
+            // above the game's toolbar, on a dark plate, so it reads over whatever is behind
+            float hy = sr.Top + sr.Height * 0.8f, hw = Math.Min(sr.Width * 0.9f, sr.Height * 1.25f);
+            overlay.Rect(sr.Left + (sr.Width - hw) / 2f, hy - 6, hw, 32, new HudColor(0, 0, 0, 190));
+            overlay.Text("DAMAGE CONTROL: drag to move | wheel = size | Shift+wheel = width | right click = hide/show | Enter = save | Esc = cancel",
+                sr.Left + sr.Width / 2f, hy, 18, theme.Text, TextAlign.Center, false);
             overlay.Replay(0, 0);
         }
         catch (Exception e) { Plugin.Log.Throttled("move screen draw: " + e.Message); }

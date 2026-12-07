@@ -454,6 +454,8 @@ public sealed class HullTracker
         Add("TANKS", b => b.Kind == HullKind.Tank);
         Add("HELM", b => b.Kind == HullKind.Control);
         Add("WEAPON", b => b.Kind == HullKind.Weapon);
+        // what has no icon on the board (connectors, tools, conveyors and the rest) still counts as a fault above
+        Add("OTHER", b => b.Kind == HullKind.Connector || b.Kind == HullKind.Tool || b.Kind == HullKind.Other);
         return list;
     }
 
