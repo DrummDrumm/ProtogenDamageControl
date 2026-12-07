@@ -319,14 +319,23 @@ internal static class HullMonitor
         return true;
     }
 
-    private static void State(MySlimBlock b, HullBlock h, DefInfo d)
+    /// <summary>Takes the block's integrity, working state and name. True when its name changed.</summary>
+    private static bool State(MySlimBlock b, HullBlock h, DefInfo d)
     {
         var fat = b.FatBlock;
         h.Integrity = b.MaxIntegrity > 0 ? b.Integrity / b.MaxIntegrity : 1f;
         h.Offline = fat != null && !fat.IsFunctional;
         var custom = (fat as MyTerminalBlock)?.CustomName;
-        if (custom != null && custom.Length > 0) { if (!Same(custom, h.Name)) h.Name = custom.ToString(); }
-        else h.Name = (d ?? InfoOf(b.BlockDefinition)).Name;
+        if (custom != null && custom.Length > 0)
+        {
+            if (Same(custom, h.Name)) return false;
+            h.Name = custom.ToString();
+            return true;
+        }
+        string name = (d ?? InfoOf(b.BlockDefinition)).Name;
+        if (name == h.Name) return false;
+        h.Name = name;
+        return true;
     }
 
     /// <summary>
@@ -338,11 +347,16 @@ internal static class HullMonitor
     {
         var set = s.Grid.GetBlocks();
         if (set.Count != s.Known.Count) return false;
+        bool shown = false;
         foreach (var b in set)
         {
             if (!s.Known.TryGetValue(b, out var h)) return false;
-            State(b, h, null);
+            int was = (int)(h.Integrity * 100);
+            if (State(b, h, null)) { s.Tracker.Renamed(h.Key, h.Name); shown = true; }
+            else if (h.IsSystem && (int)(h.Integrity * 100) != was) shown = true;
         }
+        // a new name or percentage shows at once: the panels are only made anew for a change of state otherwise
+        if (shown) { s.Data = null; s.LcdData = null; }
         return true;
     }
 

@@ -230,6 +230,8 @@ public sealed class HullEvent
 {
     public string Time = "";
     public string Name = "";
+    /// <summary>The block's key (blank for the armour lines), so a renamed block's lines follow its name.</summary>
+    public string Key = "";
     public HullState State;
     /// <summary>"HIT 62%", "OFFLINE", "LOST", "REPAIRED", "REBUILT".</summary>
     public string What = "";
@@ -324,13 +326,20 @@ public sealed class HullTracker
             else if (s == HullState.Offline) what = "OFFLINE";
             else if (s == HullState.Damaged) { what = was > s ? "PARTLY FIXED " : "HIT "; what += Pct(b.Integrity); good = was > s; }
             else { what = was == HullState.Missing ? "REBUILT" : "REPAIRED"; good = true; }
-            Add(new HullEvent { Time = clock, Name = b.Name, State = s, What = what, Good = good });
+            Add(new HullEvent { Time = clock, Name = b.Name, Key = b.Key, State = s, What = what, Good = good });
         }
         // armour is summed into one line per reading, or it would flood the log
         if (armorLost > 0) Add(new HullEvent { Time = clock, Name = "Armour", State = HullState.Missing, What = armorLost + " LOST", Count = armorLost });
         if (armorHit > 0) Add(new HullEvent { Time = clock, Name = "Armour", State = HullState.Damaged, What = armorHit + " HIT", Count = armorHit });
         if (armorFixed > 0) Add(new HullEvent { Time = clock, Name = "Armour", State = HullState.Hull, What = armorFixed + " REPAIRED", Good = true, Count = armorFixed });
         if (hit) Hits++;
+    }
+
+    /// <summary>A block was renamed: its log lines take the new name.</summary>
+    public void Renamed(string key, string name)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        foreach (var e in Log) if (e.Key == key) e.Name = name;
     }
 
     private void Add(HullEvent e)
