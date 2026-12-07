@@ -412,6 +412,28 @@ public sealed class HullTracker
     /// </summary>
     public List<HudItem> SystemNotes()
     {
+        return Notes();
+    }
+
+    /// <summary>
+    /// A block's name for a tight place: without a leading tag in square brackets (a fleet's "[ECL] " on every block),
+    /// and cut in the middle when longer than max, so the number at its end stays.
+    /// </summary>
+    public static string ShortName(string name, int max)
+    {
+        name = (name ?? "").Trim();
+        if (name.StartsWith("[", StringComparison.Ordinal))
+        {
+            int close = name.IndexOf(']');
+            if (close > 0 && close < name.Length - 1 && name.Substring(close + 1).Trim().Length > 0) name = name.Substring(close + 1).Trim();
+        }
+        if (name.Length <= max || max < 8) return name;
+        int tail = Math.Min(7, max / 3), head = max - tail - 2;
+        return name.Substring(0, head).TrimEnd() + ".." + name.Substring(name.Length - tail).TrimStart();
+    }
+
+    private List<HudItem> Notes()
+    {
         var list = new List<HudItem>();
         void Add(string label, Func<HullBlock, bool> pick)
         {
@@ -421,9 +443,10 @@ public sealed class HullTracker
             if (bad.Count == 0) return;
             var (w, st) = bad[0];
             // not working means under the block's functional line: it needs welding, as a damaged one does
-            string need = st == HullState.Missing ? "LOST, rebuild" : st == HullState.Offline ? "BROKEN, weld" : Pct(w.Integrity) + ", weld";
+            // short, so the block's name keeps its room: what to do, then how bad
+            string need = st == HullState.Missing ? "REBUILD" : st == HullState.Offline ? "WELD, broken" : "WELD " + Pct(w.Integrity);
             bool major = st != HullState.Damaged || w.Integrity < 0.5f;
-            list.Add(new HudItem { Kind = ItemKind.Row, Label = label + "  " + w.Name, Value = need + (bad.Count > 1 ? "  +" + (bad.Count - 1) : ""), Color = PanelRenderer.StatusColors[major ? 2 : 1] });
+            list.Add(new HudItem { Kind = ItemKind.Row, Label = label + "  " + ShortName(w.Name, 40), Value = need + (bad.Count > 1 ? "  +" + (bad.Count - 1) : ""), Color = PanelRenderer.StatusColors[major ? 2 : 1] });
         }
         Add("DRIVE", b => b.Kind == HullKind.Drive);
         Add("RCS", b => b.Kind == HullKind.Rcs || b.Kind == HullKind.Gyro);
@@ -476,7 +499,7 @@ public sealed class HullTracker
         if (total > 0 && ShowIntact)
             log.Items.Add(new HudItem { Kind = ItemKind.Bar, Label = "Hull intact", Pct = 100.0 * ok / total, Value = ok + " / " + total + " blocks" });
         if (Faults > 0)
-            log.Items.Add(new HudItem { Kind = ItemKind.Row, Label = "Systems", Value = Damaged + " damaged · " + Offline + " offline · " + Lost + " lost", Color = Lost + Offline > 0 ? t.Bad : t.Warn });
+            log.Items.Add(new HudItem { Kind = ItemKind.Row, Label = "Systems", Value = Damaged + " dmg · " + Offline + " off · " + Lost + " lost", Color = Lost + Offline > 0 ? t.Bad : t.Warn });
         if (ArmorHit + ArmorLost > 0 && !minimal)
             log.Items.Add(new HudItem { Kind = ItemKind.Row, Label = "Armour", Value = ArmorHit + " damaged · " + ArmorLost + " lost", Color = t.Dim });
 

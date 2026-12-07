@@ -283,15 +283,23 @@ public static partial class HullRenderer
                 if (full > cellW + 5 * k) { if (small > cellW + 5 * k) fits = false; brief = true; }
                 if (fits) Callouts(c, t, view.Callouts, null, false, x, y, w, h, cellX, cellW, y, h, k, alpha, brief);
             }
-            // over it: as many of the faults' names as fit side by side, the worst first
+            // over it: as many of the faults' names as fit side by side, the worst first; clear of the style's caption
+            // (ANALYSIS, COMPOSITE SCAN) when their row is beside it
+            float topX = cellX, topW = cellW;
+            string caption = Bare ? null : cur == ShipStyle.Scan ? "ANALYSIS" : cur == ShipStyle.Radar ? "COMPOSITE SCAN" : null;
+            if (caption != null && y - 12 * k < bodyY + 11 * k)
+            {
+                float right = bodyX + 4 * k + c.TextWidth(caption, 8 * k, true) + 4 * k;
+                if (right > topX) { topW -= right - topX; topX = right; }
+            }
             while (named.Count > 0)
             {
                 float need = 0;
                 foreach (var m in named) need += c.TextWidth(m.Label, CalloutFont * k, false) + 5 * k;
-                if (need <= cellW + 5 * k) break;
+                if (need <= topW + 5 * k) break;
                 named.RemoveAt(named.Count - 1); tints.RemoveAt(tints.Count - 1);
             }
-            if (named.Count > 0) Callouts(c, t, named, tints.ToArray(), true, x, y, w, h, cellX, cellW, y, h, k, alpha);
+            if (named.Count > 0) Callouts(c, t, named, tints.ToArray(), true, x, y, w, h, topX, topW, y, h, k, alpha);
         }
         else
         {

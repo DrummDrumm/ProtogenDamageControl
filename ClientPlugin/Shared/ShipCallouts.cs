@@ -89,8 +89,7 @@ public static partial class HullRenderer
     /// <summary>A block's name short enough for a label on the picture.</summary>
     private static string FaultName(string name)
     {
-        name = (name ?? "").Trim();
-        return name.Length > 18 ? name.Substring(0, 16).TrimEnd() + ".." : name;
+        return HullTracker.ShortName(name, 18);
     }
 
     /// <summary>Space between pictures, panel units: more when their labels are shown under them.</summary>

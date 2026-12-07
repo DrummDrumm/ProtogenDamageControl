@@ -120,7 +120,7 @@ The four drawn styles are previewed in `docs\status-board-styles.png`. The icons
 **Status board** on the Panel tab (`[Hull] StatusBoard=off / panel / own`) turns it off, puts it in the panel above the damage lines (the default), or makes it a slim strip of its own (`[Panel hull.status]`) that you place with Place panels. The LCD damage log shows it too unless it is off.
 
 ## Labels
-- **Damage labels** (`DamageLabels`) name the worst-hit system blocks on each picture, up to three: lost ones first, then ones too damaged to work, then the most damaged. Each name is in its mark's colour, with a dashed leader to the mark: over a wide picture, beside a tall one. Names that don't fit side by side are left out, the least bad first.
+- **Damage labels** (`DamageLabels`) name the worst-hit system blocks on each picture, up to three, one of each kind of system first: lost ones first, then ones too damaged to work, then the most damaged. A leading tag in square brackets is left off the name, and a long name is cut in the middle. Each name is in its mark's colour, with a dashed leader to the mark: over a wide picture, beside a tall one. Names that don't fit side by side are left out, the least bad first.
 - **Labels** (`Labels`) point out the command deck (the main group of cockpits), engineering (the largest group of reactors and batteries) and the main drives on each picture, with dashed leaders. Small pictures use CMD, ENG and DRV; the front and rear views have none.
 
 ## LCD apps

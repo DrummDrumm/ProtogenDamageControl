@@ -14,7 +14,7 @@ public static class HullHelp
         ("READING THE PANEL",
             "- The picture is your own ship, drawn from its blocks' models as 3D line art: turning slowly, or held as a still (a snapshot).\n" +
             "- Marks on the picture: damaged blocks (hurt but working), offline blocks (too damaged to work) and lost blocks (gone since the baseline). Their colours are in the legend.\n" +
-            "- Damage labels (Pictures tab, /hull damagelabels) name the worst-hit system blocks on the picture, up to three, each in its mark's colour with a dashed line to the mark.\n" +
+            "- Damage labels (Pictures tab, /hull damagelabels) name the worst-hit system blocks on the picture, up to three (one of each kind of system first), each in its mark's colour with a dashed line to the mark.\n" +
             "- Under the picture: the worst-hit blocks, then the latest lines of the damage log.\n" +
             "- Log only (Layout on the Panel tab, /hull logonly) shows the damage log and the status board without the ship's picture.\n" +
             "- Ship only (Layout on the Panel tab, /hull shiponly) takes away the panel, its title, frame, background and text: only the ship's picture is on screen, with its damage marks and labels.\n" +
@@ -37,7 +37,7 @@ public static class HullHelp
             "- Green: all good. Amber: some damage, but everything still works.\n" +
             "- Red: a block is lost, broken or under half its integrity (for the hull: more than a quarter of the armour hurt or gone).\n" +
             "- Grey, struck through: none of that system is left working.\n" +
-            "- Board details (Panel tab, /hull details) adds a line under the board for each system with a fault: its worst block, what it needs (LOST, rebuild; BROKEN, weld; or its integrity, weld) and how many more of that system have a fault (+2).\n" +
+            "- Board details (Panel tab, /hull details) adds a line under the board for each system with a fault: its worst block, what it needs (REBUILD for a lost block, WELD for a broken or damaged one) and how many more of that system have a fault (+2).\n" +
             "- Status board (Panel tab) puts it in the panel, makes it a slim strip of its own that you place with Place panels, or turns it off. /hull board does the same.\n" +
             "- Board style picks how it is drawn (/hull board icons, lines, badges, rings or slim):\n" +
             "    Game icons: your own blocks' pictures from the build menu, tinted. Line art: thin outlines. Solid badges: coloured tiles.\n" +

@@ -46,10 +46,20 @@ public sealed class ShipSchematic
         }
 
         /// <summary>The worst system faults of a list, at most <see cref="MaxFaultLabels"/>: lost, then not working, then most damaged.</summary>
-        public static List<(HullBlock Block, HullState State)> WorstOf(IEnumerable<(HullBlock Block, HullState State)> faults) =>
-            faults.Where(f => f.Block.IsSystem && f.State > HullState.Hull && !string.IsNullOrEmpty(f.Block.Name))
-                .OrderByDescending(f => f.State).ThenBy(f => f.Block.Kind).ThenBy(f => f.Block.Integrity).ThenBy(f => f.Block.Key, StringComparer.Ordinal)
-                .Take(MaxFaultLabels).ToList();
+        public static List<(HullBlock Block, HullState State)> WorstOf(IEnumerable<(HullBlock Block, HullState State)> faults)
+        {
+            var sorted = faults.Where(f => f.Block.IsSystem && f.State > HullState.Hull && !string.IsNullOrEmpty(f.Block.Name))
+                .OrderByDescending(f => f.State).ThenBy(f => f.Block.Kind).ThenBy(f => f.Block.Integrity).ThenBy(f => f.Block.Key, StringComparer.Ordinal).ToList();
+            // one of each kind of system first (three lost tanks side by side say less than a tank, a drive and a reactor)
+            var kinds = new HashSet<HullKind>();
+            var picked = sorted.Where(f => kinds.Add(f.Block.Kind)).Take(MaxFaultLabels).ToList();
+            foreach (var f in sorted)
+            {
+                if (picked.Count >= MaxFaultLabels) break;
+                if (!picked.Contains(f)) picked.Add(f);
+            }
+            return picked;
+        }
         public const int MaxFaultLabels = 3;
         /// <summary>The ship's silhouette in this picture as row runs (fractions 0..1 of the picture): where the blocks are,
         /// for the styles that fill the hull or lay bars across it. Empty until SetFill.</summary>
