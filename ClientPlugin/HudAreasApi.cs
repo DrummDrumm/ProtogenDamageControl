@@ -12,10 +12,12 @@ namespace ProtogenHullView
     ///
     /// Use:
     ///   hudAreas = new HudAreasApi("Suit HUD", MyAreas,     // your name, as players know it
-    ///       "Suit HUD settings (Ctrl+Alt+S)");              // where the player moves your areas (optional)
+    ///       "Suit HUD settings (Ctrl+Alt+S)",               // where the player moves your areas (optional)
+    ///       MyTemporaryAreas);                              // ones that come and go (optional)
     ///   hudAreas.Load();                                    // once, in your plugin's Init (a world needn't be loaded)
     ///   ...
-    ///   foreach (var a in hudAreas.Others()) { /* outline a.Item3 in your preview, labelled a.Item1 + ": " + a.Item2 */ }
+    ///   foreach (var a in hudAreas.Others()) { /* outline a.Item3 in your preview, labelled a.Item1 + ": " + a.Item2;
+    ///                                            dashed if a.Item6 (temporary) */ }
     ///   hudAreas.Unload();                                  // in your plugin's Dispose (optional)
     ///
     /// MyAreas returns your areas now: (name, rect, visible).
@@ -29,12 +31,19 @@ namespace ProtogenHullView
     /// It's called when another plugin asks (a settings window drawing its preview), not every frame, and may be called in
     /// the main menu with no world loaded. Keep it cheap and don't let it throw.
     ///
+    /// Temporary areas (optional): the same as MyAreas, for parts that only come up for a while (a picture-in-picture while
+    /// targeting or docking). Report them where they'll go even while they're not up (visible false then), so the player
+    /// can see where they'll appear. Previews draw them dashed. Others() marks them with Item6 = true.
+    ///
+    /// The game's own HUD (toolbar, status plates, chat) is reported under the owner "Game HUD" by HudAreasVanilla.cs, if a
+    /// plugin carries it; previews may draw it in grey.
+    ///
     /// Settings (optional): a short phrase telling the player where your areas are moved: your settings window and how to
     /// open it. Others() gives it with each area; "" if the plugin didn't say.
     ///
     /// How: the plugins meet in the AppDomain, as the shared cursor does. Key <see cref="Key"/> holds a
     /// Dictionary&lt;string, object[]&gt; by owner, each value { int version, Func&lt;List&lt;MyTuple&lt;string, Vector4, bool&gt;&gt;&gt;
-    /// areas, string settings }; lock the dictionary to use it. Readers call the areas when they need them, so nothing goes
+    /// areas, string settings, Func (same type) temporary areas or null }; lock the dictionary to use it. Readers call the areas when they need them, so nothing goes
     /// stale and there's no message handler to leak.
     /// </summary>
     public class HudAreasApi
@@ -45,12 +54,23 @@ namespace ProtogenHullView
         private readonly string owner;
         private readonly Func<List<MyTuple<string, Vector4, bool>>> mine;
         private readonly string settings;
+        private readonly Func<List<MyTuple<string, Vector4, bool>>> temporary;
 
-        public HudAreasApi(string owner, Func<List<MyTuple<string, Vector4, bool>>> areas, string settings = null)
+        public HudAreasApi(string owner, Func<List<MyTuple<string, Vector4, bool>>> areas, string settings = null,
+            Func<List<MyTuple<string, Vector4, bool>>> temporary = null)
         {
             this.owner = owner ?? "";
             mine = areas;
             this.settings = settings ?? "";
+            this.temporary = temporary;
+        }
+
+        /// <summary>Whether some plugin has put areas in the table under this owner.</summary>
+        public static bool Has(string owner)
+        {
+            var table = Table();
+            if (table == null || owner == null) return false;
+            lock (table) return table.ContainsKey(owner);
         }
 
         /// <summary>Puts your areas in the shared table (again, if you load twice).</summary>
@@ -58,7 +78,7 @@ namespace ProtogenHullView
         {
             var table = Table();
             if (table == null || owner.Length == 0) return;
-            lock (table) table[owner] = new object[] { Version, mine, settings };
+            lock (table) table[owner] = new object[] { Version, mine, settings, temporary };
         }
 
         public void Unload()
@@ -69,12 +89,12 @@ namespace ProtogenHullView
         }
 
         /// <summary>
-        /// The other plugins' areas now: (owner, name, rect, visible, settings: where to move it, or ""). A plugin whose areas
-        /// fail is left out.
+        /// The other plugins' areas now: (owner, name, rect, visible, settings: where to move it or "", temporary). A plugin
+        /// whose areas fail is left out.
         /// </summary>
-        public List<MyTuple<string, string, Vector4, bool, string>> Others()
+        public List<MyTuple<string, string, Vector4, bool, string, bool>> Others()
         {
-            var list = new List<MyTuple<string, string, Vector4, bool, string>>();
+            var list = new List<MyTuple<string, string, Vector4, bool, string, bool>>();
             var table = Table();
             if (table == null) return list;
             KeyValuePair<string, object[]>[] entries;
@@ -86,15 +106,21 @@ namespace ProtogenHullView
             foreach (var kv in entries)
             {
                 if (kv.Key == owner || kv.Value == null || kv.Value.Length < 2) continue;
-                var f = kv.Value[1] as Func<List<MyTuple<string, Vector4, bool>>>;
-                if (f == null) continue;
                 string where = kv.Value.Length > 2 ? kv.Value[2] as string ?? "" : "";
-                List<MyTuple<string, Vector4, bool>> areas;
-                try { areas = f(); } catch { continue; }
-                if (areas == null) continue;
-                foreach (var a in areas) list.Add(MyTuple.Create(kv.Key, a.Item1, a.Item2, a.Item3, where));
+                Add(list, kv.Key, kv.Value[1] as Func<List<MyTuple<string, Vector4, bool>>>, where, false);
+                if (kv.Value.Length > 3) Add(list, kv.Key, kv.Value[3] as Func<List<MyTuple<string, Vector4, bool>>>, where, true);
             }
             return list;
+        }
+
+        private static void Add(List<MyTuple<string, string, Vector4, bool, string, bool>> list, string owner,
+            Func<List<MyTuple<string, Vector4, bool>>> f, string where, bool temp)
+        {
+            if (f == null) return;
+            List<MyTuple<string, Vector4, bool>> areas;
+            try { areas = f(); } catch { return; }
+            if (areas == null) return;
+            foreach (var a in areas) list.Add(MyTuple.Create(owner, a.Item1, a.Item2, a.Item3, where, temp));
         }
 
         private static Dictionary<string, object[]> Table()

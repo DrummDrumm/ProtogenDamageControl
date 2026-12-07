@@ -89,7 +89,7 @@ public static class HullHelp
             "- In game, holding Ctrl+Alt (the mouse key all the Protogen plugins share) does the same to the panels in place.\n" +
             "- Right click hides or shows it. Enter saves, Esc cancels; both take you back to the settings window when you came from it.\n" +
             "- A panel keeps its centre when you change its size.\n" +
-            "- The other Protogen plugins' HUD panels show as blue outlines with their names (faint when hidden now), so you can keep yours clear of them. Screen map (Panel tab) shows the same on a small picture of the whole screen.\n" +
+            "- The other Protogen plugins' HUD panels show as blue outlines with their names, and the game's own HUD parts (toolbar, status plates, chat) in grey: faint when hidden now, dashed for ones that only show for a while (a target view, a docking picture). So you can keep yours clear of them. Screen map (Panel tab) shows the same on a small picture of the whole screen.\n" +
             "- Layout (Panel tab) picks how many panels there are: Two panels has the hull and the damage log apart, to place each on its own; One panel has them together in Damage Control; Compact is one panel with only what is wrong, with as many lines as you pick; Ship only is just the ship's picture; Log only is the damage log without the picture."),
 
         ("CHAT COMMANDS",

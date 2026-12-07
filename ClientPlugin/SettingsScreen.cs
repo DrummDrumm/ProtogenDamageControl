@@ -214,8 +214,8 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                 RecreateControls(false);
             }),
             (mapView ? "Screen map: on" : "Screen map: off",
-                "Show the whole screen to scale in the preview: these panels where they are on the HUD, and the other Protogen plugins' HUD panels as blue outlines " +
-                "(faint when hidden now), so you can keep them apart. Place panels shows the same outlines over the game.", () =>
+                "Show the whole screen to scale in the preview: these panels where they are on the HUD, the other Protogen plugins' HUD panels as blue outlines and the game's own HUD parts in grey " +
+                "(faint when hidden now; dashed for ones that only show for a while, like a target view), so you can keep them apart. Place panels shows the same outlines over the game.", () =>
             {
                 mapView = !mapView;
                 RecreateControls(false);
@@ -483,7 +483,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         // what the box shows, said beside its title: the layout, whose ship, and what is left out
         string what;
         if (!s.Enabled) what = "off";
-        else if (mapView && Pages[page] == "Panel") what = "screen map: your panels, others in blue";
+        else if (mapView && Pages[page] == "Panel") what = "screen map: others blue, game grey, temporary dashed";
         else
         {
             var g = MySession.Static != null ? SafeGrid() : null;
@@ -529,10 +529,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         {
             float rx = mx + a.Item3.X * mw, ry = my + a.Item3.Y * mh, rw = a.Item3.Z * mw, rh = a.Item3.W * mh;
             if (rw < 2 || rh < 2 || a.Item3.Z * a.Item3.W > 0.9f) continue;      // not what covers the whole screen
-            var blue = new HudColor(90, 170, 255, a.Item4 ? 230 : 110);
-            overlay.Rect(rx, ry, rw, rh, new HudColor(90, 170, 255, a.Item4 ? 40 : 16));
-            overlay.Rect(rx, ry, rw, 1, blue); overlay.Rect(rx, ry + rh - 1, rw, 1, blue); overlay.Rect(rx, ry, 1, rh, blue); overlay.Rect(rx + rw - 1, ry, 1, rh, blue);
-            overlay.Text(a.Item1 + ": " + a.Item2, rx + 2, ry + 1, 10, blue, TextAlign.Left, false);
+            HudAreas.Draw(overlay, a, new RectangleF(rx, ry, rw, rh), 9, 1, false);
         }
         overlay.Replay(0, 0);
         // our own panels, drawn small at their places

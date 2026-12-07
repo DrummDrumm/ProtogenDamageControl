@@ -13,13 +13,16 @@ namespace ProtogenHullView;
 internal static class HudAreas
 {
     private static HudAreasApi api;
-    private static readonly List<MyTuple<string, string, Vector4, bool, string>> none = new List<MyTuple<string, string, Vector4, bool, string>>();
+    private static readonly List<MyTuple<string, string, Vector4, bool, string, bool>> none = new List<MyTuple<string, string, Vector4, bool, string, bool>>();
 
     public static void Load()
     {
         if (api != null) return;
         try { api = new HudAreasApi("Damage Control", Mine, "/hull settings, Panel tab, Place panels (or /hull move)"); api.Load(); }
         catch (Exception e) { api = null; Plugin.Log.Throttled("HUD areas failed to load: " + e.Message); }
+        // the game's own HUD parts, listed once by whichever plugin loads first
+        try { HudAreasVanilla.Load(); }
+        catch (Exception e) { Plugin.Log.Throttled("Game HUD areas failed to load: " + e.Message); }
     }
 
     public static void Unload()
@@ -29,9 +32,36 @@ internal static class HudAreas
     }
 
     /// <summary>The other plugins' areas now: (owner, name, rect as fractions of the display, drawn now, where its owner says to move it).</summary>
-    public static List<MyTuple<string, string, Vector4, bool, string>> Others()
+    public static List<MyTuple<string, string, Vector4, bool, string, bool>> Others()
     {
         try { return api?.Others() ?? none; } catch { return none; }
+    }
+
+    /// <summary>
+    /// One area of another plugin (or of the game's HUD) as a labelled box at r, in pixels: blue for a plugin's panel, grey
+    /// for the game's; faint when it isn't drawn now; a dashed edge and no fill for one that only shows for a while (a
+    /// target view, a docking picture). move: add the owner's line on where to move it, when there is room.
+    /// </summary>
+    public static void Draw(HudCanvas c, MyTuple<string, string, Vector4, bool, string, bool> a, RectangleF r, float text, float edge, bool move)
+    {
+        bool game = a.Item1 == HudAreasVanilla.Owner, shown = a.Item4, temporary = a.Item6;
+        var col = game ? new HudColor(170, 176, 184, shown ? 200 : 90) : new HudColor(90, 170, 255, shown ? 230 : 110);
+        if (!temporary) c.Rect(r.X, r.Y, r.Width, r.Height, new HudColor(col.R, col.G, col.B, shown ? 28 : 12));
+        float dash = temporary ? Math.Max(3, edge * 3) : 0;
+        Line(c, r.X, r.Y, r.Width, edge, col, dash); Line(c, r.X, r.Y + r.Height - edge, r.Width, edge, col, dash);
+        Line(c, r.X, r.Y, edge, r.Height, col, dash); Line(c, r.X + r.Width - edge, r.Y, edge, r.Height, col, dash);
+        if (r.Width < text * 3 || r.Height < text * 1.2f) return;
+        string label = (game ? "Game: " : a.Item1 + ": ") + a.Item2 + (temporary ? " (temporary)" : shown ? "" : " (hidden)");
+        c.Text(label, r.X + 3, r.Y + 2, text, col, TextAlign.Left, false);
+        if (move && !game && !string.IsNullOrEmpty(a.Item5) && r.Height > text * 3) c.Text("Move it: " + a.Item5, r.X + 3, r.Y + 2 + text * 1.3f, text * 0.85f, col, TextAlign.Left, false);
+    }
+
+    /// <summary>A line along one axis (w wide, h tall), whole or in dashes.</summary>
+    private static void Line(HudCanvas c, float x, float y, float w, float h, HudColor col, float dash)
+    {
+        if (dash <= 0) { c.Rect(x, y, w, h, col); return; }
+        if (w >= h) for (float p = 0; p < w; p += dash * 2) c.Rect(x + p, y, Math.Min(dash, w - p), h, col);
+        else for (float p = 0; p < h; p += dash * 2) c.Rect(x, y + p, w, Math.Min(dash, h - p), col);
     }
 
     private static string NameOf(string key) =>

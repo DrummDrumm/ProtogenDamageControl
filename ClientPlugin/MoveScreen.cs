@@ -142,7 +142,7 @@ public sealed class MoveScreen : MyGuiScreenBase
                 for (float gy = sr.Top + step; gy < sr.Bottom; gy += step) overlay.Rect(sr.Left, gy, sr.Width, 1, gc);
                 overlay.Replay(0, 0);
             }
-            // the other plugins' HUD panels, as outlines under ours: where not to put a panel
+            // the other plugins' HUD panels and the game's own HUD parts, as outlines under ours: where not to put a panel
             var others = HudAreas.Others();
             if (others.Count > 0)
             {
@@ -152,11 +152,7 @@ public sealed class MoveScreen : MyGuiScreenBase
                 {
                     var r = new RectangleF(full.X + a.Item3.X * full.Width, full.Y + a.Item3.Y * full.Height, a.Item3.Z * full.Width, a.Item3.W * full.Height);
                     if (r.Width < 2 || r.Height < 2 || a.Item3.Z * a.Item3.W > 0.9f) continue;      // not what covers the whole screen
-                    var blue = new HudColor(90, 170, 255, a.Item4 ? 230 : 110);
-                    overlay.Rect(r.X, r.Y, r.Width, r.Height, new HudColor(90, 170, 255, a.Item4 ? 28 : 12));
-                    Outline(r, blue);
-                    overlay.Text(a.Item1 + ": " + a.Item2 + (a.Item4 ? "" : " (hidden)"), r.X + 4, r.Y + 3, 13, blue, TextAlign.Left, false);
-                    if (!string.IsNullOrEmpty(a.Item5) && r.Height > 40) overlay.Text("Move it: " + a.Item5, r.X + 4, r.Y + 20, 11, blue, TextAlign.Left, false);
+                    HudAreas.Draw(overlay, a, r, 13, 2, true);
                 }
                 overlay.Replay(0, 0);
             }
