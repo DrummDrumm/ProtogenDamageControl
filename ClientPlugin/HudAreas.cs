@@ -15,6 +15,9 @@ internal static class HudAreas
     private static HudAreasApi api;
     private static readonly List<MyTuple<string, string, Vector4, bool, string, bool>> none = new List<MyTuple<string, string, Vector4, bool, string, bool>>();
 
+    private static List<MyTuple<string, string, Vector4, bool, string, bool>> kept;
+    private static double nextAsk;
+
     public static void Load()
     {
         if (api != null) return;
@@ -28,13 +31,20 @@ internal static class HudAreas
     public static void Unload()
     {
         try { api?.Unload(); } catch { }
-        api = null;
+        api = null; kept = null;
     }
 
     /// <summary>The other plugins' areas now: (owner, name, rect as fractions of the display, drawn now, where its owner says to move it).</summary>
     public static List<MyTuple<string, string, Vector4, bool, string, bool>> Others()
     {
-        try { return api?.Others() ?? none; } catch { return none; }
+        // asked a few times a second, not every frame a preview is drawn: each plugin works its areas out when asked
+        double now = HullMonitor.Now;
+        if (now >= nextAsk || kept == null)
+        {
+            nextAsk = now + 0.25;
+            try { kept = api?.Others() ?? none; } catch { kept = none; }
+        }
+        return kept;
     }
 
     /// <summary>
