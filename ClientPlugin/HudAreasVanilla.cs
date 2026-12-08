@@ -35,6 +35,7 @@ namespace ProtogenHullView
 
         private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private static FieldInfo statControlsField, bindingsField, builderField;
+        private static readonly Dictionary<string, FieldInfo> controlFields = new Dictionary<string, FieldInfo>();
 
         private static List<MyTuple<string, Vector4, bool>> Areas()
         {
@@ -140,7 +141,8 @@ namespace ProtogenHullView
         {
             try
             {
-                if (!(typeof(MyGuiScreenHudSpace).GetField(field, Any)?.GetValue(hud) is MyGuiControlBase c)) return;
+                if (!controlFields.TryGetValue(field, out var fi)) controlFields[field] = fi = typeof(MyGuiScreenHudSpace).GetField(field, Any);
+                if (!(fi?.GetValue(hud) is MyGuiControlBase c)) return;
                 var tl = MyGuiManager.GetScreenCoordinateFromNormalizedCoordinate(c.GetPositionAbsoluteTopLeft());
                 var br = MyGuiManager.GetScreenCoordinateFromNormalizedCoordinate(c.GetPositionAbsoluteTopLeft() + c.Size);
                 Add(list, name, new RectangleF(tl.X, tl.Y, br.X - tl.X, br.Y - tl.Y), hudOn && c.Visible, full);

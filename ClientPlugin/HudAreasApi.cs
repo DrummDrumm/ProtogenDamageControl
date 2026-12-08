@@ -39,7 +39,8 @@ namespace ProtogenHullView
     /// plugin carries it; previews may draw it in grey.
     ///
     /// Settings (optional): a short phrase telling the player where your areas are moved: your settings window and how to
-    /// open it. Others() gives it with each area; "" if the plugin didn't say.
+    /// open it. Others() gives it with each area; "" if the plugin didn't say. One area moved somewhere else (another
+    /// plugin's window you report for it) can say so after a '|' in its name: "Target View window|Target View settings".
     ///
     /// How: the plugins meet in the AppDomain, as the shared cursor does. Key <see cref="Key"/> holds a
     /// Dictionary&lt;string, object[]&gt; by owner, each value { int version, Func&lt;List&lt;MyTuple&lt;string, Vector4, bool&gt;&gt;&gt;
@@ -88,13 +89,23 @@ namespace ProtogenHullView
             lock (table) table.Remove(owner);
         }
 
+        /// <summary>How often Others() asks the plugins again; in between it gives the list it got last time.</summary>
+        public const double RefreshSeconds = 0.25;
+        private List<MyTuple<string, string, Vector4, bool, string, bool>> last;
+        private DateTime lastAt;
+
         /// <summary>
-        /// The other plugins' areas now: (owner, name, rect, visible, settings: where to move it or "", temporary). A plugin
-        /// whose areas fail is left out.
+        /// The other plugins' areas: (owner, name, rect, visible, settings: where to move it or "", temporary). A plugin whose
+        /// areas fail is left out. Fine to call every frame from a preview: the plugins are asked at most four times a second
+        /// (<see cref="RefreshSeconds"/>), and the same list is given back in between, so don't change it.
         /// </summary>
         public List<MyTuple<string, string, Vector4, bool, string, bool>> Others()
         {
+            var now = DateTime.UtcNow;
+            if (last != null && now >= lastAt && (now - lastAt).TotalSeconds < RefreshSeconds) return last;
+            lastAt = now;
             var list = new List<MyTuple<string, string, Vector4, bool, string, bool>>();
+            last = list;
             var table = Table();
             if (table == null) return list;
             KeyValuePair<string, object[]>[] entries;
@@ -120,7 +131,13 @@ namespace ProtogenHullView
             List<MyTuple<string, Vector4, bool>> areas;
             try { areas = f(); } catch { return; }
             if (areas == null) return;
-            foreach (var a in areas) list.Add(MyTuple.Create(owner, a.Item1, a.Item2, a.Item3, where, temp));
+            foreach (var a in areas)
+            {
+                string name = a.Item1 ?? "", moved = where;
+                int bar = name.IndexOf('|');
+                if (bar >= 0) { moved = name.Substring(bar + 1).Trim(); name = name.Substring(0, bar).Trim(); }
+                list.Add(MyTuple.Create(owner, name, a.Item2, a.Item3, moved, temp));
+            }
         }
 
         private static Dictionary<string, object[]> Table()
