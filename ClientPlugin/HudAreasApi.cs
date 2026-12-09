@@ -13,7 +13,8 @@ namespace ProtogenHullView
     /// Use:
     ///   hudAreas = new HudAreasApi("Suit HUD", MyAreas,     // your name, as players know it
     ///       "Suit HUD settings (Ctrl+Alt+S)",               // where the player moves your areas (optional)
-    ///       MyTemporaryAreas);                              // ones that come and go (optional)
+    ///       MyTemporaryAreas,                               // ones that come and go (optional)
+    ///       MoveArea);                                      // lets Virtual Displays' HUD tab move and resize them (optional)
     ///   hudAreas.Load();                                    // once, in your plugin's Init (a world needn't be loaded)
     ///   ...
     ///   foreach (var a in hudAreas.Others()) { /* outline a.Item3 in your preview, labelled a.Item1 + ": " + a.Item2;
@@ -35,6 +36,13 @@ namespace ProtogenHullView
     /// targeting or docking). Report them where they'll go even while they're not up (visible false then), so the player
     /// can see where they'll appear. Previews draw them dashed. Others() marks them with Item6 = true.
     ///
+    /// Move (optional): MoveArea(name, rect) puts your area with that name (as MyAreas or MyTemporaryAreas gave it, without
+    /// any "|where" part) at rect, the same fractions of the display, and saves it as if the player had moved it in your own
+    /// settings. Keep it on the display and at your own size limits; ignore names you don't know. Virtual Displays' HUD tab,
+    /// where the player lays out the whole HUD, drags and resizes other plugins' areas through it (Move / CanMove).
+    /// Each plugin's own settings preview should be the whole display with its own parts drawn as they look, draggable and
+    /// resizable there, and the other plugins' areas as outlines.
+    ///
     /// The game's own HUD (toolbar, status plates, chat) is reported under the owner "Game HUD" by HudAreasVanilla.cs, if a
     /// plugin carries it; previews may draw it in grey.
     ///
@@ -44,7 +52,7 @@ namespace ProtogenHullView
     ///
     /// How: the plugins meet in the AppDomain, as the shared cursor does. Key <see cref="Key"/> holds a
     /// Dictionary&lt;string, object[]&gt; by owner, each value { int version, Func&lt;List&lt;MyTuple&lt;string, Vector4, bool&gt;&gt;&gt;
-    /// areas, string settings, Func (same type) temporary areas or null }; lock the dictionary to use it. Readers call the areas when they need them, so nothing goes
+    /// areas, string settings, Func (same type) temporary areas or null, Action&lt;string, Vector4&gt; move or null }; lock the dictionary to use it. Readers call the areas when they need them, so nothing goes
     /// stale and there's no message handler to leak.
     /// </summary>
     public class HudAreasApi
@@ -56,14 +64,42 @@ namespace ProtogenHullView
         private readonly Func<List<MyTuple<string, Vector4, bool>>> mine;
         private readonly string settings;
         private readonly Func<List<MyTuple<string, Vector4, bool>>> temporary;
+        private readonly Action<string, Vector4> move;
 
         public HudAreasApi(string owner, Func<List<MyTuple<string, Vector4, bool>>> areas, string settings = null,
-            Func<List<MyTuple<string, Vector4, bool>>> temporary = null)
+            Func<List<MyTuple<string, Vector4, bool>>> temporary = null, Action<string, Vector4> move = null)
         {
             this.owner = owner ?? "";
             mine = areas;
             this.settings = settings ?? "";
             this.temporary = temporary;
+            this.move = move;
+        }
+
+        /// <summary>Whether that plugin lets others move and resize its areas.</summary>
+        public static bool CanMove(string owner) => Mover(owner) != null;
+
+        /// <summary>
+        /// Asks that plugin to put its area (name as Others() gave it) at rect, fractions of the display. False if it doesn't
+        /// take moves or failed. Others() shows the new place at its next refresh.
+        /// </summary>
+        public bool Move(string owner, string name, Vector4 rect)
+        {
+            var f = Mover(owner);
+            if (f == null) return false;
+            try { f(name, rect); }
+            catch { return false; }
+            last = null;
+            return true;
+        }
+
+        private static Action<string, Vector4> Mover(string owner)
+        {
+            var table = Table();
+            if (table == null || owner == null) return null;
+            object[] v;
+            lock (table) if (!table.TryGetValue(owner, out v)) return null;
+            return v != null && v.Length > 4 ? v[4] as Action<string, Vector4> : null;
         }
 
         /// <summary>Whether some plugin has put areas in the table under this owner.</summary>
@@ -79,7 +115,7 @@ namespace ProtogenHullView
         {
             var table = Table();
             if (table == null || owner.Length == 0) return;
-            lock (table) table[owner] = new object[] { Version, mine, settings, temporary };
+            lock (table) table[owner] = new object[] { Version, mine, settings, temporary, move };
         }
 
         public void Unload()

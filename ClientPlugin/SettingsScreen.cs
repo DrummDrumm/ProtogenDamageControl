@@ -35,8 +35,14 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     private static bool OnScreenPage => Pages[page] == "Screen";
     /// <summary>The controls are made anew before the next frame (not from inside a control's own event).</summary>
     private bool remake;
-    /// <summary>The Panel tab's preview shows the whole screen to scale (our panels where they are, other plugins' as outlines).</summary>
-    private static bool mapView;
+    // the preview is the whole screen to scale: our panels where they are (dragged to move, by the corner to size),
+    // the other plugins' HUD parts and the game's as outlines
+    private readonly Dictionary<string, RectangleF> mapRects = new Dictionary<string, RectangleF>(StringComparer.OrdinalIgnoreCase);
+    private string mapDrag, mapHover;
+    private bool mapSize, mapMoved;
+    private Vector2 mapGrab;
+    private float mapM = 1, mapX, mapY, mapW0, mapScale0;
+    private const float MapCorner = 12;
     private static readonly string[] Keys = { "Ctrl+Shift+\\", "Alt+H", "Ctrl+Alt+H", "Ctrl+Shift+H", "none" };
     private static SettingsScreen open;
     /// <summary>The page shown (kept while the game runs).</summary>
@@ -51,7 +57,13 @@ internal sealed class SettingsScreen : MyGuiScreenBase
 
     public override void HandleInput(bool receivedFocusInThisUpdate)
     {
-        if (!binding) { base.HandleInput(receivedFocusInThisUpdate); return; }
+        if (!binding)
+        {
+            bool taken = false;
+            try { taken = MapInput(); } catch (Exception e) { mapDrag = null; Plugin.Log.Throttled("preview mouse: " + e.Message); }
+            if (!taken) base.HandleInput(receivedFocusInThisUpdate);
+            return;
+        }
         try
         {
             if (!SharedCursor.Capture(VRage.Input.MyInput.Static)) return;
@@ -211,14 +223,6 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             {
                 binding = true;
                 SharedCursor.BeginCapture();
-                RecreateControls(false);
-            }));
-        // a row of its own: three labels don't fit side by side
-        Buttons((mapView ? "Screen map: on" : "Screen map: off",
-                "Show the whole screen to scale in the preview: these panels where they are on the HUD, the other Protogen plugins' HUD panels as blue outlines and the game's own HUD parts in grey " +
-                "(faint when hidden now; dashed for ones that only show for a while, like a target view), so you can keep them apart. Place panels shows the same outlines over the game.", () =>
-            {
-                mapView = !mapView;
                 RecreateControls(false);
             }));
         Buttons(("Place panels", "Drag, size and hide the panels over the game (/hull move). Enter saves, Esc cancels.", () =>
@@ -484,7 +488,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         // what the box shows, said beside its title: the layout, whose ship, and what is left out
         string what;
         if (!s.Enabled) what = "off";
-        else if (mapView && Pages[page] == "Panel") what = "screen map: others blue, game grey, temporary dashed";
+        else if (!OnScreenPage) what = "whole screen: drag a panel to move it, its corner to size it";
         else
         {
             var g = MySession.Static != null ? SafeGrid() : null;
@@ -536,7 +540,9 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             HudAreas.Draw(overlay, a, new RectangleF(rx, ry, rw, rh), 9, 1, false);
         }
         overlay.Replay(0, 0);
-        // our own panels, drawn small at their places
+        // our own panels as they look, small, at their places
+        mapM = m; mapX = mx; mapY = my;
+        mapRects.Clear();
         foreach (var p in PreviewPanels())
         {
             var real = HullConfig.Current.GetLayout(p.Key);
@@ -544,8 +550,69 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             var l = real.Copy();
             l.Scale = Math.Max(0.02f, real.Scale * m);
             var at = new Vector2(mx + (safe.Left - full.X + real.X * safe.Width) * m, my + (safe.Top - full.Y + real.Y * safe.Height) * m);
-            HullOverlay.DrawPanelOnScreen(p, l, at);
+            mapRects[p.Key] = HullOverlay.DrawPanelOnScreen(p, l, at);
         }
+        // each with a line round it and a corner to pull, lit under the mouse
+        overlay.Clear();
+        var theme = HullConfig.Theme;
+        foreach (var kv in mapRects)
+        {
+            var r = kv.Value;
+            bool hot = kv.Key == mapDrag || (mapDrag == null && kv.Key == mapHover);
+            var c = hot ? theme.Accent : theme.Dim;
+            overlay.Rect(r.X - 1, r.Y - 1, r.Width + 2, 1, c); overlay.Rect(r.X - 1, r.Y + r.Height, r.Width + 2, 1, c);
+            overlay.Rect(r.X - 1, r.Y, 1, r.Height, c); overlay.Rect(r.X + r.Width, r.Y, 1, r.Height, c);
+            overlay.Rect(r.X + r.Width - 6, r.Y + r.Height - 6, 7, 7, c);
+        }
+        overlay.Replay(0, 0);
+    }
+
+    /// <summary>
+    /// The mouse on the preview's panels: drag one to move it, pull its bottom right corner to size it; kept when the
+    /// button is let go. True while the mouse is busy there (the window's own controls don't get it then).
+    /// </summary>
+    private bool MapInput()
+    {
+        var input = VRage.Input.MyInput.Static;
+        if (input == null || preview == null || OnScreenPage || !HullConfig.Current.Enabled) { mapDrag = null; mapHover = null; return false; }
+        var mouse = MyGuiManager.GetScreenCoordinateFromNormalizedCoordinate(MyGuiManager.MouseCursorPosition);
+        if (mapDrag != null)
+        {
+            string key = mapDrag;
+            var l = HullConfig.Current.GetLayout(key);
+            if (!input.IsLeftMousePressed())
+            {
+                mapDrag = null;
+                if (mapMoved) { var keep = l.Copy(); Set(x => x.Panels[key] = keep); }
+                return true;
+            }
+            var full = MyGuiManager.GetFullscreenRectangle();
+            var safe = MyGuiManager.GetSafeFullscreenRectangle();
+            if (mapSize)
+            {
+                // the corner follows the mouse across: the height comes with the size
+                float w = Math.Max(8, mouse.X - mapGrab.X);
+                float scale = Math.Max(0.5f, Math.Min(3f, mapScale0 * w / Math.Max(1f, mapW0)));
+                if (Math.Abs(scale - l.Scale) > 0.001f) { l.Scale = scale; mapMoved = true; }
+            }
+            else if (mapM > 0 && safe.Width > 0 && safe.Height > 0)
+            {
+                float rx = full.X + (mouse.X - mapGrab.X - mapX) / mapM, ry = full.Y + (mouse.Y - mapGrab.Y - mapY) / mapM;
+                float nx = Math.Max(0, Math.Min(0.98f, (rx - safe.Left) / safe.Width)), ny = Math.Max(0, Math.Min(0.98f, (ry - safe.Top) / safe.Height));
+                if (Math.Abs(nx - l.X) > 0.0005f || Math.Abs(ny - l.Y) > 0.0005f) { l.X = nx; l.Y = ny; mapMoved = true; }
+            }
+            return true;
+        }
+        mapHover = null;
+        foreach (var kv in mapRects)
+            if (kv.Value.Contains(mouse)) mapHover = kv.Key;
+        if (mapHover == null || !input.IsNewLeftMousePressed()) return false;
+        var at = mapRects[mapHover];
+        mapDrag = mapHover; mapMoved = false;
+        mapSize = mouse.X >= at.X + at.Width - MapCorner && mouse.Y >= at.Y + at.Height - MapCorner;
+        mapGrab = mapSize ? new Vector2(at.X, at.Y) : mouse - new Vector2(at.X, at.Y);
+        mapW0 = at.Width; mapScale0 = HullConfig.Current.GetLayout(mapDrag).Scale;
+        return true;
     }
 
     private List<HudPanel> PreviewPanels()
@@ -579,7 +646,13 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                 overlay.Rect(tl.X, tl.Y, bw, bh, new HudColor(0, 0, 0, 150));
                 overlay.Replay(0, 0);
 
-                if (mapView && Pages[page] == "Panel" && HullConfig.Current.Enabled) { DrawMap(tl.X, tl.Y, bw, bh); return true; }
+                // the HUD's tabs: the whole screen to scale. The Screen tab: the second screen's panels, fitted to the box
+                if (!OnScreenPage)
+                {
+                    if (HullConfig.Current.Enabled) DrawMap(tl.X, tl.Y, bw, bh);
+                    Busy();
+                    return true;
+                }
                 // the slim status strip is left out here: it would take a whole slot (Place panels shows it)
                 var panels = HullConfig.Current.Enabled ? PreviewPanels().FindAll(p => p.Key != HullSettings.StatusKey) : new List<HudPanel>();
                 if (panels.Count > 0)

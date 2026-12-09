@@ -41,6 +41,7 @@ public class Plugin : IPlugin
             HullConfig.Poll();
             HullOverlay.CheckToggleKey();
             PanelMouse.Update();
+            HudAreas.Tick();
             LcdApps.Update();
             SecondScreen.Update();
         }

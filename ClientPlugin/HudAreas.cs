@@ -18,7 +18,7 @@ internal static class HudAreas
     public static void Load()
     {
         if (api != null) return;
-        try { api = new HudAreasApi("Damage Control", Mine, "/hull settings, Panel tab, Place panels (or /hull move)"); api.Load(); }
+        try { api = new HudAreasApi("Damage Control", Mine, "/hull settings: drag it in the preview (or /hull move)", null, Move); api.Load(); }
         catch (Exception e) { api = null; Plugin.Log.Throttled("HUD areas failed to load: " + e.Message); }
         // the game's own HUD parts, listed once by whichever plugin loads first
         try { HudAreasVanilla.Load(); }
@@ -87,6 +87,45 @@ internal static class HudAreas
         if (dash <= 0) { c.Rect(x, y, w, h, col); return; }
         if (w >= h) for (float p = 0; p < w; p += dash * 2) c.Rect(x + p, y, Math.Min(dash, w - p), h, col);
         else for (float p = 0; p < h; p += dash * 2) c.Rect(x, y + p, w, Math.Min(dash, h - p), col);
+    }
+
+    private static readonly HashSet<string> moved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static double saveAt = -1;
+
+    /// <summary>
+    /// Another plugin's layout window (Virtual Displays' HUD tab) puts one of our panels at rect, fractions of the
+    /// display: its place, and its size from the width (the height comes with it). Kept half a second after the last.
+    /// </summary>
+    private static void Move(string name, Vector4 rect)
+    {
+        string key = null;
+        foreach (var k in new[] { HullSettings.ViewKey, HullSettings.LogKey, HullSettings.StatusKey })
+            if (NameOf(k) == name) key = k;
+        if (key == null) return;
+        var full = MyGuiManager.GetFullscreenRectangle();
+        var safe = MyGuiManager.GetSafeFullscreenRectangle();
+        if (full.Width <= 0 || full.Height <= 0 || safe.Width <= 0 || safe.Height <= 0) return;
+        if (float.IsNaN(rect.X + rect.Y + rect.Z + rect.W) || float.IsInfinity(rect.X + rect.Y + rect.Z + rect.W)) return;
+        var l = HullConfig.Current.GetLayout(key);
+        float had = 0;
+        foreach (var a in Mine()) if (a.Item1 == name) had = a.Item2.Z;
+        if (had > 0.001f && rect.Z > 0.001f && Math.Abs(rect.Z / had - 1) > 0.01f) l.Scale = Math.Max(0.5f, Math.Min(3f, l.Scale * rect.Z / had));
+        l.X = Math.Max(0, Math.Min(0.98f, (full.X + rect.X * full.Width - safe.Left) / safe.Width));
+        l.Y = Math.Max(0, Math.Min(0.98f, (full.Y + rect.Y * full.Height - safe.Top) / safe.Height));
+        HullOverlay.Drawn.Remove(key);      // where it was drawn last is no longer where it is
+        moved.Add(key);
+        saveAt = HullMonitor.Now + 0.5;
+    }
+
+    /// <summary>Called each update: saves the panels another plugin moved, once it has let go of them.</summary>
+    public static void Tick()
+    {
+        if (saveAt < 0 || HullMonitor.Now < saveAt) return;
+        saveAt = -1;
+        var keep = new List<PanelLayout>();
+        foreach (var k in moved) { var l = HullConfig.Current.GetLayout(k).Copy(); l.Key = k; keep.Add(l); }
+        moved.Clear();
+        if (keep.Count > 0) HullConfig.Change(s => { foreach (var l in keep) s.Panels[l.Key] = l; });
     }
 
     private static string NameOf(string key) =>
