@@ -36,13 +36,16 @@ internal static class VdApps
         public readonly HudCanvas Canvas = new HudCanvas();
         public readonly PanelRenderer Renderer = new PanelRenderer(HudTheme.Presets()[0]);
         public string Stamp = "";
-        public double At;
+        public double At, Used;
         public HudPanel FitPanel;
         public int FitVersion;
         public float FitPw, FitH, FitAspect;
     }
 
-    private static readonly Dictionary<(int, string), Screen> screens = new Dictionary<(int, string), Screen>();
+    /// <summary>One recording for each screen, app and size in pixels: the same app can be asked for at two sizes in one
+    /// frame (on the HUD and small in Virtual Displays' preview), and a recording is only right at the size it was made for.</summary>
+    private static readonly Dictionary<(int, string, int, int), Screen> screens = new Dictionary<(int, string, int, int), Screen>();
+    private static readonly List<(int, string, int, int)> old = new List<(int, string, int, int)>();
 
     public static void Load()
     {
@@ -77,11 +80,21 @@ internal static class VdApps
         if (w < 32 || h < 24) return true;
         try
         {
-            if (!screens.TryGetValue((slot, key), out var sc))
+            double used = HullMonitor.Now;
+            var id = (slot, key, (int)w, (int)h);
+            if (!screens.TryGetValue(id, out var sc))
             {
-                if (screens.Count > 12) screens.Clear();
-                screens[(slot, key)] = sc = new Screen();
+                if (screens.Count > 24)
+                {
+                    // the ones not asked for lately go (a screen being resized leaves one behind for each size)
+                    old.Clear();
+                    foreach (var kv in screens) if (used - kv.Value.Used > 2) old.Add(kv.Key);
+                    foreach (var k in old) screens.Remove(k);
+                    if (screens.Count > 24) screens.Clear();
+                }
+                screens[id] = sc = new Screen();
             }
+            sc.Used = used;
             var cube = seat as MyCubeBlock;
             HudPanel panel;
             ShipSchematic ship = null;
