@@ -262,7 +262,8 @@ public sealed class HullTracker
         Present.Clear(); Present.AddRange(blocks);
         Missing.Clear(); Missing.AddRange(missing);
         Damaged = blocks.Count(b => b.IsSystem && b.State == HullState.Damaged);
-        Offline = blocks.Count(b => b.State == HullState.Offline);
+        // off is for systems only: a block with no terminal that's under its working line (a thruster cover) is armour, damaged
+        Offline = blocks.Count(b => b.IsSystem && b.State == HullState.Offline);
         Lost = missing.Count(b => b.IsSystem);
         ArmorHit = blocks.Count(b => !b.IsSystem && b.State != HullState.Hull);
         ArmorLost = missing.Count(b => !b.IsSystem);
@@ -435,8 +436,7 @@ public sealed class HullTracker
         Add("HELM", b => b.Kind == HullKind.Control);
         Add("WEAPON", b => b.Kind == HullKind.Weapon);
         // what has no icon on the board (connectors, tools, conveyors and the rest) still counts as a fault above
-        // (and a block with no terminal that has stopped working, a conveyor say: the Systems row counts it as off)
-        Add("OTHER", b => b.Kind == HullKind.Connector || b.Kind == HullKind.Tool || b.Kind == HullKind.Other || (b.Kind == HullKind.Armor && b.Offline));
+        Add("OTHER", b => b.Kind == HullKind.Connector || b.Kind == HullKind.Tool || b.Kind == HullKind.Other);
         return list;
     }
 
