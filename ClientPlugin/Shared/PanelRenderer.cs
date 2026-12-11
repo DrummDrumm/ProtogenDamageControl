@@ -45,6 +45,11 @@ public sealed class PanelRenderer
     public float K = 1f;
     /// <summary>Draw the background (false = see-through, like a HUD LCD).</summary>
     public bool Background = true;
+    /// <summary>How solid the panel's own backing is, 0 to 1 (1 = as the theme has it). Its dark boxes (the plate behind
+    /// the readouts, the box behind the title) follow it less steeply, and go at 0. For a host that has its own backing
+    /// setting (a Virtual Displays screen).</summary>
+    public float Solid = 1f;
+    private float Dark => Solid <= 0.005f ? 0f : Solid >= 0.995f ? 1f : 0.25f + 0.75f * Solid;
     /// <summary>Draw square panels whatever the theme's shape (LCD screens).</summary>
     public bool Squared;
     private PanelShape sil = PanelShape.Square;
@@ -153,7 +158,7 @@ public sealed class PanelRenderer
         bool outline = t.Outline;
         sil = Squared || !outline ? PanelShape.Square : PanelShape.Of(t, PW, h);
         shaped = !sil.IsSquare; ph = h;
-        if (Background) { if (outline) Fill(0, h, t.Background.WithAlpha(t.BackgroundOpacity)); else Shadow(top, h); }
+        if (Background && Solid > 0.005f) { if (outline) Fill(0, h, t.Background.WithAlpha(t.BackgroundOpacity * Math.Min(1f, Solid))); else Shadow(top, h); }
         framed = outline && info && t.Backdrop && t.Frame.Length > 0;
         unn = UnnCard(t);
         // the backgrounds: one behind the ship's pictures, one behind the readouts (a slim strip keeps the theme's own)
@@ -167,10 +172,10 @@ public sealed class PanelRenderer
             if (hb == ib && (hb == "theme" || Math.Abs(hs - ist) < 0.005f)) Region(hb, hs, top, h, outline && info);      // one piece, no seam
             else { Region(hb, hs, top, split, outline && info); Region(ib, ist, split, h, outline && info); }
             // a dark plate over the readouts' background, so the text stands clear of it
-            if (Background && ib != "none" && h - split > 12)
+            if (Background && Dark > 0 && ib != "none" && h - split > 12)
             {
                 float inX = shaped ? Pad : 2, inB = shaped ? Pad + 2 : 2;
-                R(inX, split, PW - 2 * inX, h - split - inB, t.Background.WithAlpha(InfoPlate));
+                R(inX, split, PW - 2 * inX, h - split - inB, t.Background.WithAlpha(InfoPlate * Dark));
             }
         }
         else if (outline && info && t.Backdrop) GridLines(h, Math.Min(1, 0.10f * t.BackdropStrength), TitleH, h);
@@ -313,7 +318,7 @@ public sealed class PanelRenderer
         if (!t.Outline)
         {
             // no outline: a small dark box behind the title text (and the right-hand text) so it reads over the world
-            var box = t.Background.WithAlpha(Math.Max(0.45f, t.BackgroundOpacity));
+            var box = t.Background.WithAlpha(Math.Max(0.45f, t.BackgroundOpacity) * Dark);
             float tw = TW(shown, 13, false);
             if (tw > 0) { R(tx - 4, 3, tw + 8, TitleH - 7, box); R(tx - 4, TitleH - 4, Math.Min(tw + 8, 42), 1.5f, t.Main); }
             if (right.Length > 0) { float rw = TW(right, 10, false); R(rightX - rw - 4, 5, rw + 8, TitleH - 10, box); }
@@ -846,7 +851,7 @@ public sealed class PanelRenderer
     private void Shadow(float top, float h)
     {
         var t = Theme;
-        float a = Math.Max(0.35f, t.BackgroundOpacity), y0 = top > 0 ? top + 1 : 0;
+        float a = Math.Max(0.35f, t.BackgroundOpacity) * Math.Min(1f, Solid), y0 = top > 0 ? top + 1 : 0;
         const float e = 2.5f;   // width of each fading ring
         float[] fade = { 0.25f, 0.55f };
         for (int i = 0; i < fade.Length; i++)

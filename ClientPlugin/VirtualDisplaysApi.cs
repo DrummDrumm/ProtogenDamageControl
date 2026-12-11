@@ -20,10 +20,17 @@ namespace ProtogenVirtualDisplays.Api
     ///
     /// Apps: your apps show in every seat's App list (terminal, "Virtual Screens"). Each entry is Key (saved in the seat's
     /// desk, keep it stable), Label (shown in the list) and Tip. When a virtual screen shows one of your keys, Draw is called
-    /// every frame with the seat, the key, the screen's slot (0-5), its rect on the display (x, y, width, height in screen
+    /// every frame with the seat, the key, the screen's slot (0-11 virtual screens, 12-19 HUD panels, 20-27 the HUD tab's preview of them; keep any per-slot state apart), its rect on the display (x, y, width, height in screen
     /// pixels, the same pixels MyRenderProxy.DrawSprite uses) and the background opacity (0-1). Draw it there with the HUD's
     /// sprites and return true; return false when the key isn't yours. Virtual Displays draws the screen's backing under it
     /// and its edge over it. Cache your drawing: the rect moves every frame as the player's head turns.
+    ///
+    /// Opacity is the player's background setting for that screen; follow it so your app looks like the built-in ones:
+    /// - 1: solid. Draw your app as usual (your own backing may stay; it's covered by the screen's anyway).
+    /// - 0: transparent ("Transparent panels" on the HUD, or a screen's Background at None). Leave out your own backing and
+    ///   your dark filled boxes (panel shading, row and button backgrounds): draw only lines, text, pictures and bright
+    ///   marks (bars, warnings, lit buttons), so the game shows through round them.
+    /// - Between: draw your backing at that opacity, and your dark boxes at 0.25 + 0.75 × opacity of their usual strength.
     /// </summary>
     public class VirtualDisplaysApi
     {

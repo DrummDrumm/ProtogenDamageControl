@@ -132,6 +132,9 @@ internal static class VdApps
                       + "|" + panel.Items.Count + "|" + (int)w + "x" + (int)h + "|" + viewApp + "|" + stillStamp + (still == null ? "" : still.Image)
                     : panel.GetHashCode() + "|" + panel.Stale + "|" + HullConfig.Version + "|" + (ShipSchematic.Current?.Stamp ?? 0) + "|" + panel.Hull?.Stamp
                       + "|" + (int)w + "x" + (int)h;
+                // the screen's background setting is part of the drawing
+                float solid = Math.Max(0f, Math.Min(1f, opacity));
+                stamp += "|" + (int)Math.Round(solid * 100);
                 // redrawing a hull picture is slow (thousands of sprites): at most 4 times a second, as the LCD app's
                 // Update10 does, and the last drawing is replayed in between
                 if (sc.Stamp.Length == 0 || (stamp != sc.Stamp || now - sc.At >= 10) && now - sc.At >= MinRedraw)
@@ -140,7 +143,7 @@ internal static class VdApps
                     sc.Canvas.Clear();
                     sc.Canvas.PushClip(0, 0, w, h);
                     if (still != null) DrawView(sc.Canvas, ship, w, h);
-                    else DrawPanel(sc, panel, w, h);
+                    else DrawPanel(sc, panel, w, h, solid);
                     sc.Canvas.PopClip();
                 }
             }
@@ -187,15 +190,18 @@ internal static class VdApps
         finally { HullRenderer.Transparent = was; }
     }
 
-    /// <summary>The panel at the width (in units) that lets it be drawn biggest on this screen, centred.</summary>
-    private static void DrawPanel(Screen sc, HudPanel panel, float w, float h)
+    /// <summary>The panel at the width (in units) that lets it be drawn biggest on this screen, centred. Solid is the
+    /// screen's background setting in Virtual Displays: 1 draws the panel as usual; under that its own backing thins out
+    /// with it and the backgrounds' solid colour is left out; at 0 only lines, text, pictures and marks are drawn.</summary>
+    private static void DrawPanel(Screen sc, HudPanel panel, float w, float h, float solid)
     {
         var r = sc.Renderer;
         r.Theme = HullConfig.Theme;
-        r.Background = true;
+        r.Background = solid > 0.005f;
+        r.Solid = solid;
         r.Squared = true;
         bool was = HullRenderer.Transparent;
-        HullRenderer.Transparent = HullConfig.Current.TransparentLcd;
+        HullRenderer.Transparent = solid < 0.995f || HullConfig.Current.TransparentLcd;
         try
         {
             float gap = Math.Max(2, Math.Min(w, h) * 0.02f);
