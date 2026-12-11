@@ -56,6 +56,7 @@ public class Plugin : IPlugin
     {
         PanelMouse.Dispose();
         HudAreas.Unload();
+        StarMapSignal.Unload();
         try { harmony?.UnpatchAll(Id); } catch { }
         LcdTextureGuard.Remove();
         try { SecondScreen.Reset(); } catch { }

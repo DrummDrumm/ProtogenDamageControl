@@ -128,6 +128,7 @@ internal static class HullOverlay
             var s = HullConfig.Current;
             if (!s.Enabled || KeyHidden) return;
             if (SecondScreen.HidesHud) return; // the panels are on the second screen
+            if (StarMapSignal.MapOpen) return; // the Star Map mod's full-screen map has the screen
             if (s.HideWithGameHud && (!MyHud.IsVisible || MyHud.MinimalHud || MyHud.IsHudMinimal)) return;
             if (!s.ShowInFirstPerson && FirstPerson()) return;
             double now = HullMonitor.Now;
