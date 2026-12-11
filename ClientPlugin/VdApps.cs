@@ -25,10 +25,10 @@ internal static class VdApps
     {
         new MyTuple<string, string, string>(HullKey, "DMG - Hull", "Damage Control's hull picture with its damage marks and status, as on its LCD app"),
         new MyTuple<string, string, string>(LogKey, "DMG - Damage log", "Damage Control's damage log: what was hit, what's broken, what's been fixed"),
-        new MyTuple<string, string, string>(ViewKey + "1", "DMG - View 1", "Static view 1's snapshot with its damage marks (View 1 on Damage Control's Pictures tab)"),
-        new MyTuple<string, string, string>(ViewKey + "2", "DMG - View 2", "Static view 2's snapshot with its damage marks (View 2 on Damage Control's Pictures tab)"),
-        new MyTuple<string, string, string>(ViewKey + "3", "DMG - View 3", "Static view 3's snapshot with its damage marks (View 3 on Damage Control's Pictures tab)"),
-        new MyTuple<string, string, string>(ViewKey + "4", "DMG - View 4", "Static view 4's snapshot with its damage marks (View 4 on Damage Control's Pictures tab)"),
+        new MyTuple<string, string, string>(ViewKey + "1", "DMG - View 1", "Static view 1's snapshot with its damage marks (View 1 on Damage Control's Style tab)"),
+        new MyTuple<string, string, string>(ViewKey + "2", "DMG - View 2", "Static view 2's snapshot with its damage marks (View 2 on Damage Control's Style tab)"),
+        new MyTuple<string, string, string>(ViewKey + "3", "DMG - View 3", "Static view 3's snapshot with its damage marks (View 3 on Damage Control's Style tab)"),
+        new MyTuple<string, string, string>(ViewKey + "4", "DMG - View 4", "Static view 4's snapshot with its damage marks (View 4 on Damage Control's Style tab)"),
     };
 
     private sealed class Screen
@@ -168,7 +168,7 @@ internal static class VdApps
     {
         var p = new HudPanel { Key = HullSettings.ViewKey, Title = "View " + n, Right = set ? "DRAWING" : "NOT SET" };
         p.Items.Add(new HudItem { Kind = ItemKind.Text, Level = -1,
-            Label = set ? "Drawing static view " + n + "..." : "Static view " + n + " isn't saved yet: pick View " + n + " in Damage Control's Pictures tab (or /hull view " + n + ") and set its angle." });
+            Label = set ? "Drawing static view " + n + "..." : "Static view " + n + " isn't saved yet: pick View " + n + " in Damage Control's Style tab (or /hull view " + n + ") and set its angle." });
         return p;
     }
 

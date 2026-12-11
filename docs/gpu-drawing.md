@@ -44,7 +44,7 @@ All the weights and thresholds are the processor drawing's constants, taken from
 **Falling back.** `HullDraw` (`ClientPlugin\HullDraw.cs`) is where `HullMonitor` now asks for pictures. With the setting on it tries the card; a picture the card can't draw is drawn on the processor at once. After two failures in a row the card is left alone, with one line in the log, until `/hull gpu on` or a restart. Looks the card doesn't draw (the flat views, outline) always go to the processor.
 
 **Controls.**
-- Settings, Pictures tab: **Draw on the graphics card** (`GpuDraw` in the ini, on by default).
+- Settings, Style tab: **Draw on the graphics card** (`GpuDraw` in the ini, on by default).
 - `/hull gpu` says the state; `/hull gpu on|off` switches it.
 - `/hull gputest` times a whole turning set of the ship you fly both ways, in the background, and says the result in chat and in the game log. It saves and shows nothing. The processor half keeps several cores busy for up to a minute.
 - Every set the plugin draws and saves is logged with its time and where it was drawn: `Hull: 48 angles in 1 look drawn and saved in … s (graphics card)`.

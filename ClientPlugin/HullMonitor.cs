@@ -202,7 +202,7 @@ internal static class HullMonitor
 
     /// <summary>
     /// The feed for the second screen: the HUD's, or with the screen's own layout and status board when those are set
-    /// (Screen tab). Refreshed with the HUD's; null when Damage Control is off.
+    /// (2nd Screen tab). Refreshed with the HUD's; null when Damage Control is off.
     /// </summary>
     public static FeedData ScreenFeed(MyCubeGrid grid)
     {

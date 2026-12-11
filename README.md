@@ -8,7 +8,7 @@ It draws the ship you're flying on the HUD as 3D line art, turning slowly or hel
 
 It works in the plain game and with any mods: every block is drawn from its own model file, the game's or the mod's (a model that can't be read is drawn as a box). Nothing in it needs a particular server; on servers with a ship core mod the footnote shows the core's class, elsewhere "Large ship", "Small ship" or "Station".
 
-Each picture is saved the first time it is drawn (`Storage\ProtogenDamageControl\Images\Ships`) and used again, in later sessions too, until the ship's blocks, or the look change. Pictures are saved compressed (BC7, a quarter of the size; `/hull compress off` saves new ones uncompressed). With **Save every look** on (Pictures tab, `/hull ahead`, on by default) the plugin also draws and saves the ship in all five looks in the background once the look on show is ready, so changing the look later only loads saved pictures. Looks that share a drawing are made together; it takes a few minutes on one core and about 75 MB a ship. The 32 most recently used sets are kept.
+Each picture is saved the first time it is drawn (`Storage\ProtogenDamageControl\Images\Ships`) and used again, in later sessions too, until the ship's blocks, or the look change. Pictures are saved compressed (BC7, a quarter of the size; `/hull compress off` saves new ones uncompressed). With **Save every look** on (Style tab, `/hull ahead`, on by default) the plugin also draws and saves the ship in all five looks in the background once the look on show is ready, so changing the look later only loads saved pictures. Looks that share a drawing are made together; it takes a few minutes on one core and about 75 MB a ship. The 32 most recently used sets are kept.
 
 It only reads your own grid, which is already on your PC. It shows nothing the game doesn't already give you, and nothing runs on the server.
 
@@ -19,13 +19,12 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 ## Use
 - Sit in a cockpit and the panel shows up. With the defaults, the hull and the damage log share one **Damage Control** panel in the top right.
 - **Ctrl+Shift+\\** shows or hides the panel.
-- **Settings window:** press **Config** next to the plugin in Pulsar, or type `/hull settings` in game. It has five tabs:
-  - **Panel:** on/off, the layout (two panels, one panel, compact, ship only or log only), the status board and its details, the number of damage and log lines, when the panel shows, the show/hide key, and buttons for Place panels, Reset baseline and Clear log.
-  - **Pictures:** a large preview, style, ship look, ship colour, theme, turning or a snapshot still, turn, roll and tilt sliders, four static views, labels and damage labels.
-  - **LCD:** the LCD apps, transparent LCD backgrounds, and what each of the four view apps shows.
-  - **Screen:** the panels on a second screen, alone or beside the System Map (see **Second screen**).
+- **Settings window:** press **Config** next to the plugin in Pulsar, or type `/hull settings` in game. It has four tabs:
+  - **Settings:** on/off, the layout (two panels, one panel, compact, ship only or log only), the status board and its details, the number of damage and log lines, the LCD apps and their transparent background, when the panel shows, the show/hide key, the mouse key, and buttons for Place panels, Reset baseline and Clear log. Its preview is the whole screen to scale: drag a panel to move it, its corner to size it.
+  - **Style:** style, ship look, ship colour, theme, backgrounds, drawing options, turning or a snapshot still, turn, roll and tilt sliders, four static views, labels and damage labels. Its preview shows the panels alone, as large as they fit.
+  - **2nd Screen:** the panels on a second screen, alone or beside the System Map (see **Second screen**). Its preview shows what that window shows, the status board's own strip included.
   - **Help:** how to use the plugin (`/hull help` opens it straight away).
-  - Changes apply and save at once. The right side shows a live preview of the panel, with your ship when you're seated and an example ship otherwise. **Defaults** resets every option but keeps panel places, custom themes and ship baselines.
+  - Changes apply and save at once. The previews use your ship when you're seated and an example ship otherwise. **Defaults** resets every option but keeps panel places, custom themes and ship baselines.
 - **Mouse:** hold **Ctrl+Alt** in game for the mouse cursor all the Protogen Systems plugins share, then drag a panel to move it, mouse wheel to size it (Shift+wheel: width), right click to hide it. The settings window changes the held key (a side mouse button works) or switches this off.
 - `/hull move` lets you place the panels:
   - drag a panel to move it
@@ -33,7 +32,7 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
   - Shift+wheel to change its width
   - right click to hide or show it
   - Enter to save, Esc to cancel (from the settings window's Place panels button, both go back to the settings window)
-  - The other Protogen plugins' HUD panels show as blue outlines with their names, and the game's own HUD parts (toolbar, status plates, chat) in grey: faint when hidden now, dashed for ones that only show for a while (a target view, a docking picture). So you can keep the panels apart. The settings window's **preview** is the whole screen to scale, with the panels as they look and the same outlines: drag a panel there to move it, or pull its bottom right corner to size it. Virtual Displays' HUD tab can move and size them too. The plugins pass each other only names and places, on your PC.
+  - The other Protogen plugins' HUD panels show as blue outlines with their names, and the game's own HUD parts (toolbar, status plates, chat) in grey: faint when hidden now, dashed for ones that only show for a while (a target view, a docking picture). So you can keep the panels apart. The Settings tab's **preview** is the whole screen to scale, with the panels as they look and the same outlines: drag a panel there to move it, or pull its bottom right corner to size it. Virtual Displays' HUD tab can move and size them too. The plugins pass each other only names and places, on your PC.
   - When you aren't flying a ship, it shows an example ship.
 
 ### `/hull` commands
@@ -48,7 +47,7 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 | `minimal` | Shows only the picture, with no damage lines. |
 | `board [off / panel / own]` | The status board: off, a row in the panel, or a slim strip of its own. With no word it steps through the three. |
 | `board icons / lines / badges / rings / slim` | The status board's style. |
-| `intact` | Shows or hides the "Hull intact" bar with its block count (`[Hull] HullBar`; also **Hull intact bar** on the Panel tab). |
+| `intact` | Shows or hides the "Hull intact" bar with its block count (`[Hull] HullBar`; also **Hull intact bar** on the Settings tab). |
 | `labels` | Labels the command deck, engineering and the main drives on the pictures, or not. |
 | `damagelabels` | Names the worst-hit system blocks on the pictures, or not. |
 | `details` | Under the status board, a line for each faulty system with what it needs, or not. |
@@ -79,20 +78,20 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 | `reload` | Reads the ini file again. |
 
 ## Second screen
-**On a second screen** (Screen tab, or `/hull screen`) shows the panels in a window of their own on another monitor, drawn as large as they fit. It shows what the HUD shows: your own ship, with the same style, look and theme, and the same panels unless you give it its own.
+**On a second screen** (2nd Screen tab, or `/hull screen`) shows the panels in a window of their own on another monitor, drawn as large as they fit. It shows what the HUD shows: your own ship, with the same style, look and theme, and the same panels unless you give it its own.
 
 - **Screen** picks the monitor. Auto uses the one the window was last on, else the first that isn't the main one. With only one monitor it opens as a normal window.
 - Double-click the window to switch between filling the screen and a normal window you can move and size. Clicking it never takes the keyboard or mouse from the game.
 - It opens the way you left it: on the same monitor, filling the screen or as a normal window, and a normal window at the same place and size (maximised too). A monitor picked under **Screen** wins over the last one it was on.
 - While the window is open the panels leave the HUD, unless **On the HUD too** is ticked.
-- **Layout** and **Status board** on the Screen tab are the window's own, apart from the HUD's: the window can show the damage log and the status board while the HUD shows only the ship, or the other way round. **Same as the HUD** follows the Panel tab.
+- **Layout** and **Status board** on the 2nd Screen tab are the window's own, apart from the HUD's: the window can show the damage log and the status board while the HUD shows only the ship, or the other way round. **Same as the HUD** follows the Settings tab.
 - The window closes with the world and comes back with the next one. Closing it yourself turns the setting off.
 - **Share the screen** puts the panels on the same monitor as the SDX2 System Map's own second-screen window: left, right, above or below the map, taking 10 to 70 percent of the monitor. The map makes room for them, and the panels go to the monitor the map is on. While the map's window isn't open, or isn't filling its screen, the panels fill the whole monitor. This needs a System Map build that knows about sharing; with an older one the two windows overlap.
 - Settings: `[Hull] SecondScreen`, `SecondScreenMonitor`, `SecondScreenShare`, `SecondScreenSharePercent`, `SecondScreenHud`, `SecondScreenLayout`, `SecondScreenBoard`.
 
 The window is drawn outside the game (Windows GDI+), on its own thread, from a list the game thread records only when something on the panels changed.
 
-The window needs Windows. On Linux (Pulsar's native build) it is left out: the Screen tab and `/hull screen` say so, and the HUD panels and the LCD apps are unchanged.
+The window needs Windows. On Linux (Pulsar's native build) it is left out: the 2nd Screen tab and `/hull screen` say so, and the HUD panels and the LCD apps are unchanged.
 
 ## Status board
 An optional row of icons, one for each critical system the ship was built with: drives, RCS (thrusters and gyros), power, tanks, helm, weapons and hull. The colours are the same in every theme:
@@ -118,7 +117,7 @@ The four drawn styles are previewed in `docs\status-board-styles.png`. The icons
 
 ![The status board styles](docs/status-board-styles.png)
 
-**Status board** on the Panel tab (`[Hull] StatusBoard=off / panel / own`) turns it off, puts it in the panel above the damage lines (the default), or makes it a slim strip of its own (`[Panel hull.status]`) that you place with Place panels. The LCD damage log shows it too unless it is off.
+**Status board** on the Settings tab (`[Hull] StatusBoard=off / panel / own`) turns it off, puts it in the panel above the damage lines (the default), or makes it a slim strip of its own (`[Panel hull.status]`) that you place with Place panels. The LCD damage log shows it too unless it is off.
 
 ## Labels
 - **Damage labels** (`DamageLabels`) name the worst-hit system blocks on each picture, up to three, one of each kind of system first: lost ones first, then ones too damaged to work, then the most damaged. A leading tag in square brackets is left off the name, and a long name is cut in the middle. Each name is in its mark's colour, with a dashed leader to the mark: over a wide picture, beside a tall one. Names that don't fit side by side are left out, the least bad first.
@@ -128,7 +127,7 @@ The four drawn styles are previewed in `docs\status-board-styles.png`. The icons
 Damage Control adds six scripts to the script list of every LCD, cockpit screen and programmable block screen (**Edit text → Script**):
 - **Damage Control - Hull:** the ship picture with its damage marks, in the panel's style.
 - **Damage Control - Damage Log:** hull intact, systems, the worst-hit blocks and the damage log.
-- **Damage Control - View 1** to **View 4:** only the ship's pictures, with damage marks and labels, filling the screen. View 1 shows static view 1's snapshot, View 2 static view 2's, and so on: each with its own turn, roll and tilt, set with **View 1** to **View 4** on the Pictures tab (`/hull view 2`). Each is drawn once in the background and saved; a view that isn't set yet says so.
+- **Damage Control - View 1** to **View 4:** only the ship's pictures, with damage marks and labels, filling the screen. View 1 shows static view 1's snapshot, View 2 static view 2's, and so on: each with its own turn, roll and tilt, set with **View 1** to **View 4** on the Style tab (`/hull view 2`). Each is drawn once in the background and saved; a view that isn't set yet says so.
 
 Each shows the grid the screen is on, and only to a player who can use that screen. Each one is sized to fit the screen. These apps run on your PC only, so other players see the screen blank. A player without the plugin who can use the screen (a faction mate, say) also switches it back to no script for everyone when they come near it: the game does that with any script it doesn't know. Pick the script again afterwards, or keep the apps to screens only you can use. Turn them off with **LCD apps** in the settings window (`[Hull] LcdApps=false`). Previews on square, wide and cockpit screens are in `docs\lcd-apps.png`.
 
@@ -148,7 +147,7 @@ callouts and where the reactors, batteries and drives fall in it. Those screens 
 
 ## Snapshot
 
-The ship is always drawn as 3D line art. **Turns** (Pictures tab, `/hull spin`) turns it slowly; **Snapshot** (`/hull snapshot`) holds the angle on show as a still, which is then drawn at full size (2048 pixels) in a few seconds. **Still angle** or `/hull snapshot 135` picks the angle. The flat sides of earlier versions were removed, and their saved pictures are deleted the first time this version draws a ship.
+The ship is always drawn as 3D line art. **Turns** (Style tab, `/hull spin`) turns it slowly; **Snapshot** (`/hull snapshot`) holds the angle on show as a still, which is then drawn at full size (2048 pixels) in a few seconds. **Still angle** or `/hull snapshot 135` picks the angle. The flat sides of earlier versions were removed, and their saved pictures are deleted the first time this version draws a ship.
 
 - **HUD panel:** the turning picture, or the snapshot when it is held.
 - **LCD apps and Virtual Displays screens:** always the snapshot, never turning, even while the HUD turns. The `HullSides` Custom Data lines of earlier versions no longer do anything.
@@ -156,7 +155,7 @@ The ship is always drawn as 3D line art. **Turns** (Pictures tab, `/hull spin`) 
 ## Transparent backgrounds
 - **Transparent HUD panel** (`TransparentHud`) leaves out the panel's dark backing and the panel background's solid colour. The lines, text and ship are still drawn, and so are the grids, arcs and marks.
 - **Transparent LCD background** (`TransparentLcd`) does the same for the LCD apps. On a transparent LCD you see through the screen; on other LCDs the screen's own background colour shows.
-- The first is on the settings window's Panel tab, the second on its LCD tab.
+- Both are on the settings window's Settings tab.
 
 ## Styles
 Every style draws your ship's own line art, made from its blocks' models. A style sets the colours and how damage is marked (it draws no background of its own; see **Panel background**), and it switches the pictures to a look of its own (see **Looks**). Previews of each style on the Eclipse Barge, with made-up damage: the whole Damage Control panel in `docs\styles-tall.png`, the Hull panel alone in `docs\styles-wide.png`.
@@ -189,8 +188,8 @@ There are two backgrounds: one behind the ship's pictures (**Hull view**) and on
 | `radar` | Yellow + marks on black. |
 | `deck` | Edge lines in the theme's colour. |
 
-- **Hull view** and its **Strength** are on the settings window's Pictures tab, under the preview (`[Hull] Background=theme`, `BackgroundStrength=0.6`). `/hull background blueprint 40` sets both.
-- **Readouts** and its **Strength** are on the Pictures tab (`[Hull] InfoBackground=theme`, `InfoBackgroundStrength=0.6`). `/hull infobg none` sets it from chat.
+- **Hull view** and its **Strength** are on the settings window's Style tab (`[Hull] Background=theme`, `BackgroundStrength=0.6`). `/hull background blueprint 40` sets both.
+- **Readouts** and its **Strength** are on the Style tab (`[Hull] InfoBackground=theme`, `InfoBackgroundStrength=0.6`). `/hull infobg none` sets it from chat.
 - The readouts' background is dimmed by a dark plate in the theme's background colour, so the text stands clear of it. `none` leaves the text on the plain panel.
 - Strength runs from 0.1 to 1 and applies to a picked background, not the theme's own.
 - In a panel with pictures and text, the split is just under the pictures' legend. A panel with only text (the damage log on its own, the LCD damage log) uses the readouts' background throughout.
