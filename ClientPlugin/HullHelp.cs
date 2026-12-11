@@ -81,8 +81,7 @@ public static class HullHelp
         ("LCD VIEW APPS",
             "Damage Control - View 1 to View 4 are LCD scripts that show only the ship's pictures, with damage marks and labels, filling the screen.\n" +
             "- View 1 shows static view 1's snapshot, View 2 static view 2's, and so on (each with its own turn, roll and tilt, set with View 1 to View 4 on the Style tab). A view not set yet says so.\n" +
-            "- Put them on screens like any script: Edit text, Script, then Damage Control - View 1.\n" +
-            "- One screen's own sides: put HullSides=front in its block's Custom Data (HullSides2= for screen 2 of a cockpit)."),
+            "- Put them on screens like any script: Edit text, Script, then Damage Control - View 1."),
 
         ("PLACING THE PANELS",
             "Place panels (or /hull move) shows the panels over the game, with an example ship when you aren't flying one.\n" +
