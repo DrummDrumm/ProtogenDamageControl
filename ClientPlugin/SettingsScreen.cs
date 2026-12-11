@@ -633,7 +633,9 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                 var strip = all.Find(p => p.Key == HullSettings.StatusKey);
                 var screen = MyGuiManager.GetSafeFullscreenRectangle();
                 float unit = screen.Height / 1080f * HullConfig.Theme.Scale;
-                float gap = 8, py = tl.Y + gap, ph = bh - 2 * gap;
+                // in the middle of the box, by the room they took last frame (fitW, fitH: 0 on the first)
+                float gap = 8, top0 = tl.Y + gap + (fitH > 0 ? Math.Max(0, (bh - 2 * gap - fitH) / 2) : 0), py = top0, ph = bh - 2 * gap;
+                float rowW = 0, rowH = 0, stripH = 0;
                 if (strip != null)
                 {
                     // the status board as a strip of its own: across the top, kept slim so the panels keep their room
@@ -644,15 +646,16 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                     var l = real.Copy();
                     l.Scale = Math.Max(0.05f, k / unit);
                     l.Visible = true;
-                    var r = HullOverlay.DrawPanelOnScreen(strip, l, new Vector2(tl.X + gap, py));
+                    var r = HullOverlay.DrawPanelOnScreen(strip, l, new Vector2(tl.X + gap + (stripW > 0 ? Math.Max(0, (bw - 2 * gap - stripW) / 2) : 0), py));
                     if (r.Width > 0) ratios[strip.Key] = r.Height / r.Width;
+                    stripW = r.Width; stripH = r.Height + gap;
                     py += r.Height + gap; ph -= r.Height + gap;
                 }
                 if (panels.Count > 0 && ph > 20)
                 {
                     // panels side by side when there are two; fitted to the box's width and the height they took last frame
                     float slotW = (bw - gap * (panels.Count + 1)) / panels.Count;
-                    float px = tl.X + gap;
+                    float px = tl.X + gap + (fitW > 0 ? Math.Max(0, (bw - 2 * gap - fitW) / 2) : 0);
                     foreach (var p in panels)
                     {
                         var real = HullConfig.Current.GetLayout(p.Key);
@@ -664,8 +667,10 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                         var r = HullOverlay.DrawPanelOnScreen(p, l, new Vector2(px, py));
                         if (r.Width > 0) ratios[p.Key] = r.Height / r.Width;
                         px += r.Width + gap;
+                        rowW += r.Width + (rowW > 0 ? gap : 0); rowH = Math.Max(rowH, r.Height);
                     }
                 }
+                fitW = rowW; fitH = stripH + rowH;
             }
             catch (Exception e) { preview = null; Plugin.Log.Throttled("settings preview failed: " + e.Message); }
         }
@@ -704,6 +709,8 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         catch { }
     }
 
+    /// <summary>The room the fitted preview's panels took last frame: the row's width, the height with the strip, the strip's width.</summary>
+    private float fitW, fitH, stripW;
     private readonly Dictionary<string, float> ratios = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
     private float Ratio(string key) => ratios.TryGetValue(key, out var r) ? r : 1.4f;
 
