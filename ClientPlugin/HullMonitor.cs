@@ -477,7 +477,9 @@ internal static class HullMonitor
             bool known = s.Known.ContainsKey(b);
             if (here == known) continue;
             var d = InfoOf(b.BlockDefinition);
-            if (d.Whole || (here && d.Sdx && s.CoreClass.Length == 0)) return false;
+            // an SDX2 block makes a ship with no core a Skiff: the first one put on, or one taken off (it may be the last),
+            // changes the class, and only a full reading works that out
+            if (d.Whole || (d.Sdx && (here ? s.CoreClass.Length == 0 : s.CoreClass == "Skiff"))) return false;
             if (here)
             {
                 s.Known[b] = Make(s, b, d, out var part);
