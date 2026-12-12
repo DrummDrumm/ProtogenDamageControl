@@ -120,6 +120,19 @@ internal static class HullOverlay
         return feed?.Panels ?? new List<HudPanel>();
     }
 
+    /// <summary>
+    /// The 3D Star Map plugin's full-screen map is open and has the focus. It is a game screen drawn over the world and
+    /// see-through, so the panels would show faintly under it. Known by its screen name: nothing is read from that plugin.
+    /// </summary>
+    private static bool UnderStarMap
+    {
+        get
+        {
+            try { return MyScreenManager.GetScreenWithFocus()?.GetFriendlyName() == "SDX2SystemMap"; }
+            catch { return false; }
+        }
+    }
+
     public static void Draw()
     {
         try
@@ -129,6 +142,7 @@ internal static class HullOverlay
             if (!s.Enabled || KeyHidden) return;
             if (SecondScreen.HidesHud) return; // the panels are on the second screen
             if (StarMapSignal.MapOpen) return; // the Star Map mod's full-screen map has the screen
+            if (UnderStarMap) return; // so has the 3D Star Map plugin's
             if (s.HideWithGameHud && (!MyHud.IsVisible || MyHud.MinimalHud || MyHud.IsHudMinimal)) return;
             if (!s.ShowInFirstPerson && FirstPerson()) return;
             double now = HullMonitor.Now;
