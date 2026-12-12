@@ -14,7 +14,7 @@ It only reads your own grid, which is already on your PC. It shows nothing the g
 
 The line art is drawn on the graphics card, on a device of the plugin's own: a whole turning set in a second or two, where the processor takes up to a minute. `/hull gpu on|off` switches the card on and off (off, or if the card can't, the processor draws instead), and `/hull gputest` times a whole set both ways. How it works and what was measured: [docs/gpu-drawing.md](docs/gpu-drawing.md).
 
-**Status: 0.1.3, an early version.** It builds for net48 and net10.0 and is in use under Pulsar on .NET 10 on one PC with one graphics card. Other cards and the net48 build are untested.
+**Status: 0.1.4, an early version.** It builds for net48 and net10.0 and is in use under Pulsar on .NET 10 on one PC with one graphics card. Other cards and the net48 build are untested.
 
 ## Use
 - Sit in a cockpit and the panel shows up. With the defaults, the hull and the damage log share one **Damage Control** panel in the top right.
