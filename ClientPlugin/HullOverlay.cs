@@ -121,14 +121,22 @@ internal static class HullOverlay
     }
 
     /// <summary>
-    /// The 3D Star Map plugin's full-screen map is open and has the focus. It is a game screen drawn over the world and
-    /// see-through, so the panels would show faintly under it. Known by its screen name: nothing is read from that plugin.
+    /// A menu or another full screen has the focus (the pause menu, the terminal, a settings window, the 3D Star Map
+    /// plugin's full-screen map): the panels aren't drawn then, they would lie over its buttons or show through it.
+    /// The game view, the shared mouse cursor and chat don't count. Chat goes by its name, so a plugin's own chat
+    /// window counts too. This plugin's own windows stop the panels themselves (Suspended).
     /// </summary>
-    private static bool UnderStarMap
+    private static bool UnderMenu
     {
         get
         {
-            try { return MyScreenManager.GetScreenWithFocus()?.GetFriendlyName() == "SDX2SystemMap"; }
+            try
+            {
+                var focus = MyScreenManager.GetScreenWithFocus();
+                if (focus == null || focus is MyGuiScreenGamePlay) return false;
+                string name = focus.GetFriendlyName() ?? "";
+                return name != SharedCursor.Name && name.IndexOf("chat", StringComparison.OrdinalIgnoreCase) < 0;
+            }
             catch { return false; }
         }
     }
@@ -142,7 +150,7 @@ internal static class HullOverlay
             if (!s.Enabled || KeyHidden) return;
             if (SecondScreen.HidesHud) return; // the panels are on the second screen
             if (StarMapSignal.MapOpen) return; // the Star Map mod's full-screen map has the screen
-            if (UnderStarMap) return; // so has the 3D Star Map plugin's
+            if (UnderMenu) return; // a menu or a full-screen map has the screen
             if (s.HideWithGameHud && (!MyHud.IsVisible || MyHud.MinimalHud || MyHud.IsHudMinimal)) return;
             if (!s.ShowInFirstPerson && FirstPerson()) return;
             double now = HullMonitor.Now;
