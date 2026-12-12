@@ -199,10 +199,25 @@ internal static class HullOverlay
     public static void ClearCache() => cache.Clear();
 }
 
-/// <summary>Draws the panels right after the game world, on the main thread (postfix of the gameplay screen's Draw).</summary>
-[HarmonyLib.HarmonyPatch(typeof(MyGuiScreenGamePlay), nameof(MyGuiScreenGamePlay.Draw))]
+/// <summary>
+/// Draws the panels right after the game world, on the main thread (postfix of the gameplay screen's Draw).
+/// Applied on the first update, not in Init: patching Draw compiles a copy of it on the spot, and that copy inlines
+/// the small render calls inside it (sky, fog, post-processing) unless another plugin has patched them already. A
+/// plugin that patches one of those in its own Init after ours would then never see its patch run (Drydock's
+/// backdrop stayed on the world's sky). By the first update every plugin's Init is done.
+/// </summary>
 internal static class GamePlayDrawPatch
 {
+    private static bool applied;
+
+    public static void Apply(HarmonyLib.Harmony harmony)
+    {
+        if (applied) return;
+        applied = true;
+        harmony.Patch(HarmonyLib.AccessTools.Method(typeof(MyGuiScreenGamePlay), nameof(MyGuiScreenGamePlay.Draw)),
+            postfix: new HarmonyLib.HarmonyMethod(typeof(GamePlayDrawPatch), nameof(Postfix)));
+    }
+
     private static void Postfix(bool __result)
     {
         if (__result) HullOverlay.Draw();

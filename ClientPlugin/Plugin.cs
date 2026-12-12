@@ -36,6 +36,8 @@ public class Plugin : IPlugin
 
     public void Update()
     {
+        try { if (harmony != null) GamePlayDrawPatch.Apply(harmony); }
+        catch (Exception e) { Log.Write("patching Draw failed, the panel won't draw: " + e); }
         try
         {
             HullConfig.Poll();
