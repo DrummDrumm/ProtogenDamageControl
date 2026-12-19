@@ -150,6 +150,8 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             onButtonClick: b => { Set(s => s.ResetOptions()); note = "Settings back to their defaults."; RecreateControls(false); }));
         Controls.Add(new MyGuiControlButton(new Vector2(0.1f, bottom), text: new StringBuilder("Close"),
             originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_BOTTOM, onButtonClick: b => CloseScreen()));
+        Controls.Add(new MyGuiControlButton(new Vector2(W / 2 - 0.03f, bottom), text: new StringBuilder("Discord"), toolTip: DiscordLink.Tip,
+            originAlign: MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_BOTTOM, onButtonClick: b => DiscordLink.Open()));
         string foot = note ?? "Changes apply and are saved at once. /hull settings opens this window in game.";
         note = null;
         Controls.Add(new MyGuiControlLabel(new Vector2(0, bottom - 0.052f), text: foot,

@@ -110,5 +110,9 @@ public static class HullHelp
             "- Everything shows as lost: the baseline is from an older build of the ship. Press Reset baseline.\n" +
             "- The picture is blank: the pictures are made after you sit down, and a big ship can take a few seconds. Changing the look redraws them.\n" +
             "- The settings file is Storage\\ProtogenDamageControl\\ProtogenHullView.ini in the game's AppData folder. Ship pictures and baselines are in the same folder."),
+
+        ("BUGS, QUESTIONS AND REQUESTS",
+            "- Join the Protogen Systems Discord with the Discord button below, or at discord.gg/7385kKGj8T.\n" +
+            "- For a bug, say what you were doing and what happened. A screenshot or your game log helps; check the log for personal details before you post it."),
     };
 }
