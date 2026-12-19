@@ -16,6 +16,10 @@ The line art is drawn on the graphics card, on a device of the plugin's own: a w
 
 **Status: 0.1.4, an early version.** It builds for net48 and net10.0 and is in use under Pulsar on .NET 10 on one PC with one graphics card. Other cards and the net48 build are untested.
 
+**Bugs, questions and feature requests:** join the [Protogen Systems Discord](https://discord.gg/7385kKGj8T), or open an
+[issue on GitHub](https://github.com/DrummDrumm/ProtogenDamageControl/issues). For a bug, say what you were doing and what happened, and
+add a screenshot or your game log if you can (check the log for personal details before posting it).
+
 ## Use
 - Sit in a cockpit and the panel shows up. With the defaults, the hull and the damage log share one **Damage Control** panel in the top right.
 - **Ctrl+Shift+\\** shows or hides the panel.
