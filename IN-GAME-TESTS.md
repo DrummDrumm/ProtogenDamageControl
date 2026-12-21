@@ -22,4 +22,5 @@
 - [ ] Switch back to Two panels: the picture is drawn for the ship as it is now (Drawing ship shows briefly), damage marks included.
 - [ ] Log only with a Damage Control hull app on an LCD in view: that LCD still gets its picture, and it updates after blocks are lost.
 - [ ] Log only on the HUD, second screen open with Two panels: the second screen keeps its picture.
+- [ ] Log only with only a Damage Log app in view (LCD or Virtual Displays): the log follows damage, and no pictures are drawn (no "Drawing ship" in the settings window).
 - [ ] Switch to Log only while the 3D pictures are being drawn: drawing stops within a few seconds, and nothing is logged as failed.

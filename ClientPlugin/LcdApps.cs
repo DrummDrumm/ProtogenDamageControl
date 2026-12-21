@@ -113,7 +113,7 @@ public class HullLcdScript : MyTSSCommon
             {
                 // a view app shows its own sides (the block's HullSides= line still wins)
                 string own = viewApp >= 0 ? Sides(cube) ?? HullConfig.Current.LcdViews[viewApp] : log ? null : Sides(cube);
-                var feed = HullMonitor.LcdFeed(cube.CubeGrid, own, out ship);
+                var feed = HullMonitor.LcdFeed(cube.CubeGrid, own, out ship, !log);
                 var panels = feed?.Panels;
                 panel = panels == null || panels.Count == 0 ? Note(log, "WAITING", "Reading the ship...")
                     : log ? (panels.Count > 1 ? panels[1] : panels[0]) : panels[0];

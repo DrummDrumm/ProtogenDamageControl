@@ -233,13 +233,14 @@ internal static class HullMonitor
 
     /// <summary>
     /// The feed for LCD apps: the hull picture and the damage log as two panels (whatever the HUD shows), refreshed
-    /// with the HUD's. Null when Damage Control is off.
+    /// with the HUD's. Null when Damage Control is off. picture: the screen shows the ship's picture (the damage log
+    /// apps don't, so they don't keep the pictures drawn while the HUD is on Log only).
     /// </summary>
-    public static FeedData LcdFeed(MyCubeGrid grid, string sides, out ShipSchematic schematic)
+    public static FeedData LcdFeed(MyCubeGrid grid, string sides, out ShipSchematic schematic, bool picture = true)
     {
         schematic = null;
         if (grid == null || grid.Closed || !HullConfig.Current.Enabled) return null;
-        Get(grid).PicturesAsked = Now;      // a screen shows the picture: keep drawing it
+        if (picture) Get(grid).PicturesAsked = Now;      // a screen shows the picture: keep drawing it
         if (Feed(grid) == null) return null;
         var s = Get(grid);
         schematic = s.Schematic;      // every screen shows the 3D picture (the snapshot)

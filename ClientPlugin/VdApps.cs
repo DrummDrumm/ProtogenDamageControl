@@ -102,7 +102,7 @@ internal static class VdApps
             else if (cube?.CubeGrid == null) panel = Note(log, "WAITING", "No ship.");
             else
             {
-                var feed = HullMonitor.LcdFeed(cube.CubeGrid, null, out ship);
+                var feed = HullMonitor.LcdFeed(cube.CubeGrid, null, out ship, !log);
                 var panels = feed?.Panels;
                 panel = panels == null || panels.Count == 0 ? Note(log, "WAITING", "Reading the ship...")
                     : log ? (panels.Count > 1 ? panels[1] : panels[0]) : panels[0];
