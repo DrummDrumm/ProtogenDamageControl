@@ -16,7 +16,7 @@ public static class HullHelp
             "- Marks on the picture: damaged blocks (hurt but working), offline blocks (too damaged to work) and lost blocks (gone since the baseline). Their colours are in the legend.\n" +
             "- Damage labels (Style tab, /hull damagelabels) name the worst-hit system blocks on the picture, up to three (one of each kind of system first), each in its mark's colour with a dashed line to the mark.\n" +
             "- Under the picture: the worst-hit blocks, then the latest lines of the damage log.\n" +
-            "- Log only (Layout on the Settings tab, /hull logonly) shows the damage log and the status board without the ship's picture.\n" +
+            "- Log only (Layout on the Settings tab, /hull logonly) shows the damage log and the status board without the ship's picture. While no second screen, LCD or Virtual Displays app shows the picture either, it isn't drawn at all: lighter in a fight.\n" +
             "- Ship only (Layout on the Settings tab, /hull shiponly) takes away the panel, its title, frame, background and text: only the ship's picture is on screen, with its damage marks and labels.\n" +
             "- The footnote shows the ship's class (its ship core class on servers with ship cores, else large ship, small ship or station), when Class footnote is on.\n" +
             "- Hull intact bar (Settings tab, /hull intact) shows or leaves out the Hull intact bar and its block count."),

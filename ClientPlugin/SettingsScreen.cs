@@ -174,7 +174,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             "One panel: both together in one Damage Control panel.\n" +
             "Compact: one panel with the picture and only what is wrong under it; you pick how many lines.\n" +
             "Ship only: just the ship's picture with its damage marks, no panel, title, frame, background or text (/hull shiponly).\n" +
-            "Log only: the damage log and the status board, without the ship's picture (/hull logonly).",
+            "Log only: the damage log and the status board, without the ship's picture (/hull logonly). The picture isn't drawn at all then, unless the second screen or an LCD shows it.",
             Layouts, layout, i =>
             {
                 Set(x => { x.ShipOnly = i == 3; x.LogOnly = i == 4; x.Minimal = i == 2; if (i < 3) x.Combined = i != 0; });

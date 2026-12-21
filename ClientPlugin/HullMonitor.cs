@@ -57,6 +57,10 @@ internal static class HullMonitor
         public double LastReshape = double.MinValue, ReshapeSince = double.MinValue;
         /// <summary>The pictures' shape has been worked out once.</summary>
         public bool Shaped;
+        /// <summary>Nothing shows the ship's picture (Log only, no LCD asking): the pictures aren't drawn.</summary>
+        public bool Idle;
+        /// <summary>When an LCD or Virtual Displays app last asked for this ship's pictures.</summary>
+        public double PicturesAsked = double.MinValue;
         public string CoreClass = "";
         // the wireframe pictures (made on a background thread when the ship's shape changes)
         public int Shape;
@@ -138,7 +142,7 @@ internal static class HullMonitor
             try
             {
                 foreach (var s in ships.Values)
-                    if (s.TurnBuild != null || s.StillBuild != null || (s.Schematic != null && s.Parts.Count > 0 && s.StillKey != s.StillWant)) return true;
+                    if (!s.Idle && (s.TurnBuild != null || s.StillBuild != null || (s.Schematic != null && s.Parts.Count > 0 && s.StillKey != s.StillWant))) return true;
             }
             catch { }
             return false;
@@ -183,8 +187,13 @@ internal static class HullMonitor
             HullRenderer.Pattern = HullConfig.Current.PanelBackground; HullRenderer.PatternStrength = HullConfig.Current.PanelBackgroundStrength; HullRenderer.InfoPattern = HullConfig.Current.InfoBackground; HullRenderer.InfoPatternStrength = HullConfig.Current.InfoBackgroundStrength;
             ShipWireframe.OutlineDrives = false;
             if (Pictures(s, now)) s.Data = null;
-            if (Turning(s, now)) s.Data = null;
-            DrawAhead(s);
+            s.Idle = !PicturesShown(s, now);
+            if (s.Idle) StopPictures(s);
+            else
+            {
+                if (Turning(s, now)) s.Data = null;
+                DrawAhead(s);
+            }
             ShipSchematic.Current = s.Schematic;
             if (s.Data == null || s.DataVersion != s.Tracker.Version || s.ThemeVersion != HullConfig.Version || s.IdentityStamp != ShipIdentity.Stamp)
             {
@@ -229,6 +238,8 @@ internal static class HullMonitor
     public static FeedData LcdFeed(MyCubeGrid grid, string sides, out ShipSchematic schematic)
     {
         schematic = null;
+        if (grid == null || grid.Closed || !HullConfig.Current.Enabled) return null;
+        Get(grid).PicturesAsked = Now;      // a screen shows the picture: keep drawing it
         if (Feed(grid) == null) return null;
         var s = Get(grid);
         schematic = s.Schematic;      // every screen shows the 3D picture (the snapshot)
@@ -240,6 +251,33 @@ internal static class HullMonitor
             s.LcdIdentity = ShipIdentity.Stamp;
         }
         return s.LcdData;
+    }
+
+    /// <summary>
+    /// Whether anything shows the ship's picture: the HUD in any layout but Log only, the second screen in its layout,
+    /// or an LCD or Virtual Displays app that asked in the last minute. When nothing does, the 3D pictures, the snapshot
+    /// and the looks saved ahead aren't drawn at all (issue #1); the damage reading, the log and the board go on.
+    /// </summary>
+    private static bool PicturesShown(Ship s, double now)
+    {
+        var c = HullConfig.Current;
+        if (!c.LogOnly && !SecondScreen.HidesHud) return true;
+        if (SecondScreen.IsOpen && c.ScreenLayout != 4) return true;
+        return now - s.PicturesAsked < LcdSideKeep;
+    }
+
+    /// <summary>
+    /// Nothing shows the pictures: the turning set being drawn is called off, and finished drawings are let go (drawn
+    /// again for the ship as it is then, once something shows them).
+    /// </summary>
+    private static void StopPictures(Ship s)
+    {
+        s.TurnWant = -1;      // MakeTurn gives up at its next angle
+        if (s.TurnBuild != null && s.TurnBuild.IsCompleted) { s.TurnBuild = null; s.TurnShape = null; }
+        s.TurnSoFar = null;
+        if (s.StillBuild != null && s.StillBuild.IsCompleted) { s.StillBuild = null; s.StillKey = -1; }
+        s.StillQuick = null;
+        if (s.Ahead != null && s.Ahead.IsCompleted) s.Ahead = null;
     }
 
     /// <summary>Seconds an LCD's side stays drawn after the screen last asked for it.</summary>
@@ -811,7 +849,7 @@ internal static class HullMonitor
         var parts = s.Parts; var axes = s.Axes;
         string folder = HullConfig.ShipsFolder;
         var boxes = parts.Select(p => p.Box).ToList();
-        bool Stop() => s.Shape != now || s.TurnBuild != null || !HullConfig.Current.SaveAhead || s.Grid == null || s.Grid.MarkedForClose || Busy(s);
+        bool Stop() => s.Idle || s.Shape != now || s.TurnBuild != null || !HullConfig.Current.SaveAhead || s.Grid == null || s.Grid.MarkedForClose || Busy(s);
         s.Ahead = System.Threading.Tasks.Task.Run(() =>
         {
             try
@@ -820,7 +858,7 @@ internal static class HullMonitor
                 var all = ShipWireframe.LookGroups.SelectMany(g => g).ToArray();
                 var shapes = all.Select(l => ShipWireframe.TurnKey(ShipWireframe.ShapeWith(ShipWireframe.Shape(boxes, axes, l, "none"), parts), turnAxis, tilt)).ToArray();
                 MakeTurns(parts, axes, shapes, folder, all, turnAxis, tilt, 1, Stop);
-                if (s.Shape == now && Busy(s)) s.AheadShape = null;      // put off, not done: taken up again once the ship is left alone
+                if (s.Shape == now && (Busy(s) || s.Idle)) s.AheadShape = null;      // put off, not done: taken up again once the ship is left alone, or shown again
             }
             catch (Exception e) { Plugin.Log.Throttled("Hull: couldn't save the other looks: " + e.Message); }
         });

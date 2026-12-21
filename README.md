@@ -58,7 +58,7 @@ add a screenshot or your game log if you can (check the log for personal details
 | `snapshot [degrees]` | Holds the 3D line art as a still, drawn large and sharp: the angle on show, or the one given (0 = from starboard, 90 = from ahead). |
 | `color <name>` | The ship's line colour: `theme`, `cyan`, `amber`, `phosphor`, `mono`, `cream` (the Scan style's own) or `red` (the MCRN theme's own). `[Hull] ShipColor`. |
 | `shiponly` | Only the ship's picture on screen: no panel, title, frame, background or text. |
-| `logonly` | Only the damage log and the status board: no ship picture. |
+| `logonly` | Only the damage log and the status board: no ship picture. While nothing else shows the picture (the second screen, an LCD or Virtual Displays app), the pictures aren't drawn at all, which saves the work while the ship is being hit. |
 | `view <1-4>` | Shows that static view: a still with its own turn, roll and tilt, kept as you change it. `[Hull] StaticView`, `StaticViews`. |
 | `roll <degrees>` | Rolls the ship about its length in the 3D line art, -180 to 180 in steps of 6. The turning view always turns like a turntable. `[Hull] TurnRoll`. |
 | `tilt <degrees>` | Tilts the 3D view, -90 to 90 in steps of 6. |
