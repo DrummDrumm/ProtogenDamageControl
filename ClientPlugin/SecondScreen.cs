@@ -286,7 +286,7 @@ internal static class SecondScreen
     }
 
     /// <summary>The world is closing: the window goes, the setting stays (it opens again with the next world).</summary>
-    public static void Reset() { Close(); closedHere = false; hidden = false; hubDevice = null; }
+    public static void Reset() { Close(); closedHere = false; hidden = false; hubDevice = null; try { hub?.EndEdit(); } catch { } }
 
     private static void Note(string text)
     {
