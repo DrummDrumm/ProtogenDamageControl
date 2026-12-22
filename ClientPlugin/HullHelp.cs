@@ -24,7 +24,7 @@ public static class HullHelp
         ("SECOND SCREEN",
             "- On a second screen (2nd Screen tab, /hull screen) shows the panels in a window of their own on another monitor, as large as they fit. It shows what the HUD shows: your own ship.\n" +
             "- Layout and Status board on the 2nd Screen tab are the window's own (/hull screen layout two, /hull screen board own): the window can show the damage log and the status board while the HUD shows only the ship, or the other way round. Same as the HUD follows the Settings tab.\n" +
-            "- Screen picks the monitor. With only one monitor it opens as a normal window.\n" +
+            "- Monitor picks the monitor. It needs a second monitor: with only one it stays off (the setting is kept) and opens once another is connected.\n" +
             "- Double-click the window to switch between filling the screen and a normal window you can move and size. Clicking it never takes the keyboard or mouse from the game.\n" +
             "- While the window is open the panels leave the HUD, unless On the HUD too is ticked (/hull screen hud).\n" +
             "- Share the screen puts the panels beside the SDX2 3D Star Map's own second-screen window, on the same monitor: left, right, above or below the map, taking the share you set " +

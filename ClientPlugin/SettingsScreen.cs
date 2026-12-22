@@ -371,7 +371,7 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
         }
         Column(leftL, leftC, top);
         Section("SECOND SCREEN");
-        Check("On a second screen", "Show the panels in a window of their own on another monitor, as large as they fit (/hull screen). With one monitor it is a normal window. " +
+        Check("On a second screen", "Show the panels in a window of their own on another monitor, as large as they fit (/hull screen). Needs a second monitor: with one it stays off and opens once another is connected. " +
             "Double-click the window to switch between filling the screen and a normal window you can move and size. It never takes the keyboard or mouse from the game.",
             s.SecondScreen, v => { SecondScreen.Set(v); RecreateControls(false); });
         var screens = SecondScreen.ScreenNames();
