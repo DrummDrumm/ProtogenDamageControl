@@ -90,7 +90,7 @@ add a screenshot or your game log if you can (check the log for personal details
 - While the window is open the panels leave the HUD, unless **On the HUD too** is ticked.
 - **Layout** and **Status board** on the 2nd Screen tab are the window's own, apart from the HUD's: the window can show the damage log and the status board while the HUD shows only the ship, or the other way round. **Same as the HUD** follows the Settings tab.
 - The window closes with the world and comes back with the next one. Closing it yourself turns the setting off.
-- **Share the screen** puts the panels on the same monitor as the SDX2 System Map's own second-screen window: left, right, above or below the map, taking 10 to 70 percent of the monitor. The map makes room for them, and the panels go to the monitor the map is on. While the map's window isn't open, or isn't filling its screen, the panels fill the whole monitor. This needs a System Map build that knows about sharing; with an older one the two windows overlap.
+- With other Protogen plugins' windows on the same monitor, all of them are sized to fit it and what they show. **Edit layout** on the second screen moves and sizes them on a grid, and **Displays** there switches them on and off. With several monitors, the arrows above a window send it to another one.
 - Settings: `[Hull] SecondScreen`, `SecondScreenMonitor`, `SecondScreenShare`, `SecondScreenSharePercent`, `SecondScreenHud`, `SecondScreenLayout`, `SecondScreenBoard`.
 
 The window is drawn outside the game (Windows GDI+), on its own thread, from a list the game thread records only when something on the panels changed.

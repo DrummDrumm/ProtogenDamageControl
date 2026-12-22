@@ -23,10 +23,9 @@ internal sealed partial class SettingsScreen
     /// <summary>The area below the row of buttons in the preview, in screen pixels (0 wide: nothing to drag).</summary>
     private RectangleF layoutArea;
     private string layoutHover;
-    private const float LayoutPreviewH = 0.2f;
+    private const float LayoutPreviewH = 0.26f;
     /// <summary>Which monitor in use the preview shows (version 5: one preview for each), 0 = the leader's.</summary>
     private int layoutScreen;
-    private static int pluginsPage; // of PLUGINS ON IT
     /// <summary>From the window's bottom edge up to the middle of the last row above its buttons.</summary>
     private const float ListClear = 0.125f;
 
@@ -59,61 +58,21 @@ internal sealed partial class SettingsScreen
                 else note = "Editing the layout on the second screen: Done (top right) ends it.";
                 RecreateControls(false);
             }),
-            ("Reset layout", "Every window back to its automatic place: the 3D Star Map takes the rest of the monitor, the others share a column beside it.", () =>
+            ("Reset layout", "Every window back to its automatic place, sized to fit the monitor and what it shows.", () =>
             {
                 SecondScreenHub.ResetLayout();
                 SecondScreen.Relayout();
                 note = "Every window is back in its automatic place.";
                 RecreateControls(false);
             }));
-        Section("PLUGINS ON IT");
-        var all = hub?.All() ?? new List<SecondScreenHub.Member>();
-        if (all.Count == 0) Note("No Protogen plugin with a second screen is loaded.");
-        // down to the buttons along the bottom of the window, and no further: a list longer than that is cut into pages
-        int rows = Math.Max(2, (int)Math.Floor((H / 2 - ListClear - y) / RowH) + 1);
-        int per = all.Count <= rows ? Math.Max(1, all.Count) : rows - 1; // one row is kept for the page buttons
-        int pages = Math.Max(1, (all.Count + per - 1) / per);
-        int at = pluginsPage = Math.Max(0, Math.Min(pages - 1, pluginsPage));
-        foreach (var m in all.GetRange(at * per, Math.Min(per, all.Count - at * per)))
-        {
-            var mm = m;
-            bool on = mm.Read("On", mm.Wanted);
-            string state = !on ? "off" : !mm.Wanted ? "on" : mm.Shown ? "shown" : "hidden";
-            // the name alone (the buttons say the rest): with the state too it ran under the buttons
-            PluginRow(Short(mm.Name, 17), mm.Name + "'s second-screen window: " + state + ".",
-                mm.Wanted ? (mm.Shown ? "Hide" : "Show") : null, "Shows or hides its window for now (not saved: the next world opens it again).",
-                () => { try { mm.SetShown(!mm.Shown); } catch { } },
-                on ? "Turn off" : "Turn on", "Switches " + mm.Name + "'s second screen on or off (saved in its own settings).",
-                () => { if (!mm.Write("On", !on)) note = "Switch " + mm.Name + " in its own settings (update it for this)."; });
-        }
-        if (pages > 1)
-            PluginRow("Page " + (at + 1) + " of " + pages, all.Count + " second-screen windows.",
-                at > 0 ? "Previous" : null, "The windows before these.", () => pluginsPage = at - 1,
-                at < pages - 1 ? "Next" : null, "More windows.", () => pluginsPage = at + 1);
+        Section("WINDOWS");
+        if (hub == null || hub.All().Count == 0) Note("No Protogen plugin with a second screen is loaded.");
+        else y = SecondScreenKeys.Add(Controls, hub, labelX + 0.004f, y, W / 2 - 0.03f - labelX - 0.004f, H / 2 - ListClear, said => { note = said; SecondScreen.Relayout(); RecreateControls(false); });
         EndColumn();
         return y;
     }
 
     private static string Short(string s, int n) => s == null || s.Length <= n ? s : s.Substring(0, Math.Max(1, n - 1)) + "...";
-
-    /// <summary>A label and up to two half-width buttons (a null text leaves its place empty).</summary>
-    private void PluginRow(string text, string tip, string a, string aTip, Action aClick, string b, string bTip, Action bClick)
-    {
-        Label(text, tip);
-        float bw = (CtrlW + 0.05f - 0.014f) / 2, bx = controlX;
-        foreach (var (t, tt, click) in new[] { (a, aTip, aClick), (b, bTip, bClick) })
-        {
-            if (t != null)
-            {
-                var c = click;
-                Controls.Add(new MyGuiControlButton(new Vector2(bx + bw / 2, y), text: new StringBuilder(t), toolTip: Wrap(tt),
-                    originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, onButtonClick: _ => { c(); RecreateControls(false); })
-                    { VisualStyle = MyGuiControlButtonStyleEnum.Rectangular, Size = new Vector2(bw - 0.006f, 0.036f) });
-            }
-            bx += bw;
-        }
-        y += RowH;
-    }
 
     /// <summary>The monitor in the preview box: the row of buttons, the windows as boxes (amber: this one), their handles.</summary>
     private void DrawLayout(Vector4 pv)

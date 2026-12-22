@@ -63,12 +63,25 @@ namespace ProtogenHullView;
 /// like the others.
 /// Version 6: a window without a box of its own keeps clear of those placed by hand (<see cref="AroundPlaced"/>), and the row
 /// and the editor go away by themselves a few seconds after their plugin stops being updated (the world was left).
+/// Version 7: a manager, for a plugin that runs the second screen for the others without a window of its own (Protogen
+/// Systems 2nd Screen). It joins with <see cref="ManagerOrder"/>, so it leads while its Wanted is true, and it has no button
+/// and no place: <see cref="Members"/>, <see cref="All"/>, the rows and the previews leave it out. Older copies work under it
+/// unchanged; they list it as one more member whose window is hidden.
+/// Version 8: a grid and window shapes. Every box, by hand or automatic, stands on a grid of <see cref="Grid"/> by
+/// <see cref="Grid"/> cells of the area below the row. The automatic ones share the free space by the shape and size each
+/// window wants, from two more optional keys: "Aspect" (float: width over height) and "Weight" (float: how much room beside
+/// the others; 2 is usual); the hub knows the Protogen windows' own (<see cref="ShapeOf"/>). Share only says who the map is
+/// (0). With more than one monitor to use, the leader keeps a strip above each window: its name, previous and next monitor,
+/// and hide. The strips and the row are one window of the hub's for each monitor, so the row is never in a member's window
+/// (<see cref="BarInWindow"/> is false). The editor has a list of every window to switch on and off (<see cref="Toggle"/>).
 /// </summary>
 internal sealed class SecondScreenHub
 {
     public const string Key = "Protogen.SecondScreen.Hub.1";
     /// <summary>The plugins' order: the lowest one present leads.</summary>
     public const int MapOrder = 0, DamageControlOrder = 10, DockingOrder = 20, VirtualDisplaysOrder = 30;
+    /// <summary>The order of a manager, before every window: it leads and has no window (version 7).</summary>
+    public const int ManagerOrder = -10;
     /// <summary>The monitor the leader laid out last: "device|x|y|w|h|bar in window 0/1|ticks" (version 3).</summary>
     public const string ScreenKey = "Protogen.SecondScreen.Hub.Screen";
     /// <summary>Changes when the layout file is written: the other copies read it again (version 3).</summary>
@@ -144,6 +157,9 @@ internal sealed class SecondScreenHub
         /// <summary>Version 2's settings (null from an older member): see the class notes for the keys.</summary>
         public Func<string, object> Get; public Action<string, object> Set;
 
+        /// <summary>It runs the second screen and has no window (version 7).</summary>
+        public bool Manager => Order < 0;
+
         /// <summary>A setting, or d when the member doesn't have it (or is older).</summary>
         public T Read<T>(string key, T d)
         {
@@ -158,11 +174,13 @@ internal sealed class SecondScreenHub
         }
     }
 
-    /// <summary>Everyone whose second screen is on, leader first. Entries that fail to answer are left out.</summary>
-    public List<Member> Members() => Read(false);
+    /// <summary>Everyone whose second screen is on, in the leader's order (a manager is left out). Entries that fail to answer are left out.</summary>
+    public List<Member> Members() => Windows(Read(false));
+
+    private static List<Member> Windows(List<Member> l) => l.FindAll(m => !m.Manager);
 
     /// <summary>Every member, its second screen on or off (Wanted), in the leader's order: for a settings page.</summary>
-    public List<Member> All() => Read(true);
+    public List<Member> All() => Windows(Read(true));
 
     private List<Member> Read(bool every)
     {
@@ -191,7 +209,7 @@ internal sealed class SecondScreenHub
     /// <summary>This plugin leads: its second screen is on and nobody before it in the order has theirs on.</summary>
     public bool Leads()
     {
-        var m = Members();
+        var m = Read(false);
         return m.Count > 0 && m[0].Name == Name;
     }
 
@@ -206,7 +224,13 @@ internal sealed class SecondScreenHub
     }
 
     /// <summary>The smallest a window can be made, as a fraction of the area.</summary>
-    public const float MinPart = 0.06f;
+    public const float MinPart = 2f / Grid;
+
+    /// <summary>The grid every box stands on: this many cells across and down the area below the row (version 8).</summary>
+    public const int Grid = 24;
+
+    /// <summary>The nearest grid line.</summary>
+    public static float Snap(float v) => (float)Math.Round(v * Grid) / Grid;
 
     private static readonly object partsLock = new object();
     private static readonly Dictionary<string, Part> parts = new Dictionary<string, Part>(StringComparer.Ordinal);
@@ -277,13 +301,15 @@ internal sealed class SecondScreenHub
         try { AppDomain.CurrentDomain.SetData(LayoutKey, partsStamp); } catch { }
     }
 
-    /// <summary>Kept inside the area and no smaller than <see cref="MinPart"/>.</summary>
+    /// <summary>On the grid, inside the area and no smaller than <see cref="MinPart"/>.</summary>
     public static Part Clamp(Part p)
     {
-        p.W = Math.Max(MinPart, Math.Min(1, p.W));
-        p.H = Math.Max(MinPart, Math.Min(1, p.H));
-        p.X = Math.Max(0, Math.Min(1 - p.W, p.X));
-        p.Y = Math.Max(0, Math.Min(1 - p.H, p.Y));
+        float r = Snap(p.X + p.W), b = Snap(p.Y + p.H);
+        p.X = Snap(p.X); p.Y = Snap(p.Y);
+        p.W = Math.Max(MinPart, Math.Min(1, Snap(r - p.X)));
+        p.H = Math.Max(MinPart, Math.Min(1, Snap(b - p.Y)));
+        p.X = Snap(Math.Max(0, Math.Min(1 - p.W, p.X)));
+        p.Y = Snap(Math.Max(0, Math.Min(1 - p.H, p.Y)));
         return p;
     }
 
@@ -346,119 +372,240 @@ internal sealed class SecondScreenHub
         new Part((b.X - area.X) / (float)Math.Max(1, area.W), (b.Y - area.Y) / (float)Math.Max(1, area.H), b.W / (float)Math.Max(1, area.W), b.H / (float)Math.Max(1, area.H));
 
     /// <summary>
-    /// The screen laid out: the row of buttons across the top (or across the top of the leader's window when
-    /// <paramref name="barInLeader"/>), then the shown windows below. A window placed by hand stands in its box; the
-    /// others as before: the map (Share 0) takes the rest beside a column of the others on <paramref name="side"/>
-    /// ("left", "right", "top", "bottom"), as wide as the biggest Share; without a map they split the screen side by side.
+    /// The screen laid out: the row of buttons across the top, then the shown windows below. A window placed by hand stands in
+    /// its box; the others share the free space by their shapes, the map (Share 0) with the others on <paramref name="side"/>
+    /// of it ("left", "right", "top", "bottom").
     /// </summary>
-    public static (Box Bar, List<(Member M, Box Box)> Windows) Layout(Box screen, List<Member> members, string side, bool barInLeader)
+    public static (Box Bar, List<(Member M, Box Box)> Windows) Layout(Box screen, List<Member> members, string side)
     {
-        var r = LayoutFull(screen, members, side, barInLeader);
-        return (r.Bar, r.Windows);
-    }
-
-    /// <summary><see cref="Layout"/>, and whether the leader's window does take the row (it stands along the top).</summary>
-    public static (Box Bar, List<(Member M, Box Box)> Windows, bool BarInLeader) LayoutFull(Box screen, List<Member> members, string side, bool barInLeader)
-    {
-        int barH = BarHeight(screen.H);
-        var bar = new Box(screen.X, screen.Y, screen.W, barH);
+        var bar = new Box(screen.X, screen.Y, screen.W, BarHeight(screen.H));
         var area = Area(screen);
         var shown = members.FindAll(m => m.Shown && m.Full); // a normal window the player moves stays where they put it
+        int map = shown.FindIndex(m => m.Share <= 0);
+        if (map > 0) { var m = shown[map]; shown.RemoveAt(map); shown.Insert(0, m); }
+        var hand = new List<Part>();
+        var auto = new List<Member>();
+        foreach (var m in shown) if (GetPart(m.Name, out var p)) hand.Add(p); else auto.Add(m);
+        var places = AutoPlaces(area, auto, hand, side);
         var placed = new List<(Member, Box)>();
-        if (shown.Count == 0) return (bar, placed, false);
-        var map = shown.Find(m => m.Share <= 0);
-        var rest = shown.FindAll(m => m != map);
-        if (map != null)
-        {
-            Box mapBox = area, col = default;
-            if (rest.Count > 0)
-            {
-                int pct = 10;
-                foreach (var m in rest) pct = Math.Max(pct, Math.Min(70, m.Share));
-                if (side != "left" && side != "top" && side != "bottom") side = "right"; // "off" or unknown
-                bool across = side == "top" || side == "bottom";
-                int size = (across ? area.H : area.W) * pct / 100;
-                switch (side)
-                {
-                    case "left": col = new Box(area.X, area.Y, size, area.H); mapBox = new Box(area.X + size, area.Y, area.W - size, area.H); break;
-                    case "top": col = new Box(area.X, area.Y, area.W, size); mapBox = new Box(area.X, area.Y + size, area.W, area.H - size); break;
-                    case "bottom": col = new Box(area.X, area.Y + area.H - size, area.W, size); mapBox = new Box(area.X, area.Y, area.W, area.H - size); break;
-                    default: col = new Box(area.X + area.W - size, area.Y, size, area.H); mapBox = new Box(area.X, area.Y, area.W - size, area.H); break;
-                }
-                Split(col, rest, across, placed);
-            }
-            placed.Insert(0, (map, mapBox));
-        }
-        else Split(area, rest, false, placed);
-        // version 3: a window placed by hand stands in its box
-        var byHand = new bool[placed.Count];
-        for (int i = 0; i < placed.Count; i++)
-            if (GetPart(placed[i].Item1.Name, out var p)) { placed[i] = (placed[i].Item1, ToBox(area, p)); byHand[i] = true; }
-        // version 6: the others keep clear of those
-        var boxes = AroundPlaced(area, placed.ConvertAll(x => x.Item2), byHand);
-        for (int i = 0; i < placed.Count; i++) placed[i] = (placed[i].Item1, boxes[i]);
-        // the bar inside the leader's window (only when that window stands along the top): that window also takes the
-        // bar's strip above it
-        bool inLeader = false;
-        if (barInLeader && placed.Count > 0 && placed[0].Item1 == members[0] && members[0].Full && placed[0].Item2.Y == area.Y)
-        {
-            inLeader = true;
-            var b = placed[0].Item2;
-            placed[0] = (placed[0].Item1, new Box(b.X, screen.Y, b.W, b.H + barH));
-            bar = new Box(b.X, screen.Y, b.W, barH);
-            // the bar is only as wide as the leader's window: the windows beside it along the top take the strip above them
-            // too, so no desktop shows there
-            for (int i = 1; i < placed.Count; i++)
-            {
-                var o = placed[i].Item2;
-                if (o.Y == area.Y) placed[i] = (placed[i].Item1, new Box(o.X, screen.Y, o.W, o.H + barH));
-            }
-        }
-        return (bar, placed, inLeader);
+        int next = 0;
+        foreach (var m in shown) placed.Add((m, ToBox(area, GetPart(m.Name, out var p) ? p : places[next++])));
+        return (bar, placed);
     }
 
-    /// <summary>
-    /// The automatic boxes moved off the ones placed by hand (version 6). When none of them is covered, all stay as they are;
-    /// otherwise the automatic ones share the free space, the first the biggest piece. With no free space worth using they
-    /// stay as they were.
-    /// </summary>
-    public static List<Box> AroundPlaced(Box area, List<Box> boxes, bool[] byHand)
+    // ------------------------------------------------------------------ the automatic places (version 8)
+
+    /// <summary>The shape (width over height) and size a window wants: its own "Aspect" and "Weight", else the ones known here.</summary>
+    public static (float Aspect, float Weight) ShapeOf(Member m)
     {
-        var res = new List<Box>(boxes);
-        var hand = new List<Box>();
-        var auto = new List<int>();
-        for (int i = 0; i < boxes.Count; i++) if (byHand[i]) hand.Add(boxes[i]); else auto.Add(i);
-        if (hand.Count == 0 || !auto.Exists(i => hand.Exists(h => Overlap(boxes[i], h)))) return res;
+        var (a, w) = m.Share <= 0 ? (1.6f, 6f) : Known(m.Name);
+        float ma = m.Read("Aspect", 0f), mw = m.Read("Weight", 0f);
+        return (Math.Max(0.1f, Math.Min(12, ma > 0 ? ma : a)), Math.Max(0.2f, Math.Min(20, mw > 0 ? mw : w)));
+    }
+
+    private static (float, float) Known(string name)
+    {
+        switch (name)
+        {
+            case "Damage Control": return (1.5f, 3.5f);
+            case "DC: Ship": return (1.3f, 2.5f);
+            case "DC: Damage log": return (1f, 1.8f);
+            case "DC: Status board": return (5f, 0.8f);
+            case "Docking Solutions": return (1.3f, 2.5f);
+            case "Virtual Displays": return (1.6f, 4f);
+            case "Route Plan": return (0.9f, 2.2f);
+            case "Flight Info": return (1.4f, 1.5f);
+            default: return (1.4f, 2f);
+        }
+    }
+
+    private static readonly Dictionary<string, Part[]> autoCache = new Dictionary<string, Part[]>(StringComparer.Ordinal);
+
+    /// <summary>The automatic windows' boxes, on the grid, clear of those placed by hand while there is room.</summary>
+    public static Part[] AutoPlaces(Box area, List<Member> auto, List<Part> hand, string side)
+    {
+        if (auto.Count == 0) return new Part[0];
+        var shapes = auto.ConvertAll(ShapeOf);
+        var key = new StringBuilder().Append(area.W).Append('x').Append(area.H).Append(side);
+        for (int i = 0; i < auto.Count; i++) key.Append('|').Append(auto[i].Share <= 0 ? "map" : "").Append(shapes[i].Aspect).Append(',').Append(shapes[i].Weight);
+        foreach (var h in hand) key.Append('#').Append(h.X).Append(',').Append(h.Y).Append(',').Append(h.W).Append(',').Append(h.H);
+        string k = key.ToString();
+        lock (autoCache)
+        {
+            if (autoCache.TryGetValue(k, out var was)) return was;
+            if (autoCache.Count > 60) autoCache.Clear();
+            return autoCache[k] = Arrange(area, auto, shapes, hand, side);
+        }
+    }
+
+    private static Part[] Arrange(Box area, List<Member> auto, List<(float Aspect, float Weight)> shapes, List<Part> hand, string side)
+    {
+        int n = auto.Count;
+        var res = new Part[n];
+        if (auto[0].Share <= 0)
+        {
+            // the map keeps a good part of the screen however many there are beside it
+            float others = 0;
+            for (int i = 1; i < n; i++) others += shapes[i].Weight;
+            shapes[0] = (shapes[0].Aspect, Math.Max(shapes[0].Weight, others * 0.7f));
+        }
         // the free space as separate pieces, the biggest first; slivers don't count
-        int minW = Math.Max(1, area.W / 10), minH = Math.Max(1, area.H / 10);
-        var taken = new List<Box>(hand);
+        var grid = new Box(0, 0, Grid, Grid);
         var free = new List<Box>();
-        while (free.Count < auto.Count)
+        if (hand.Count == 0) free.Add(grid);
+        else
         {
-            var b = BiggestFree(area, taken, minW, minH);
-            if (b.W <= 0) break;
-            free.Add(b);
-            taken.Add(b);
+            var taken = hand.ConvertAll(ToCells);
+            while (free.Count < n)
+            {
+                var b = BiggestFree(grid, taken, 3, 3);
+                if (b.W <= 0) break;
+                free.Add(b);
+                taken.Add(b);
+            }
         }
-        if (free.Count == 0) return res;
-        while (free.Count < auto.Count)
+        var groups = free.ConvertAll(f => new List<int>());
+        var load = new float[free.Count];
+        for (int i = 0; i < n && free.Count > 0; i++)
         {
-            int k = 0;
-            for (int i = 1; i < free.Count; i++) if ((long)free[i].W * free[i].H > (long)free[k].W * free[k].H) k = i;
-            var b = free[k];
-            bool wide = b.W > b.H;
-            int half = (wide ? b.W : b.H) / 2;
-            free[k] = wide ? new Box(b.X, b.Y, half, b.H) : new Box(b.X, b.Y, b.W, half);
-            free.Insert(k + 1, wide ? new Box(b.X + half, b.Y, b.W - half, b.H) : new Box(b.X, b.Y + half, b.W, b.H - half));
+            int to = 0;
+            float best = -1;
+            for (int f = 0; f < free.Count; f++)
+            {
+                float room = free[f].W * free[f].H / (load[f] + shapes[i].Weight);
+                if (room > best) { best = room; to = f; }
+            }
+            groups[to].Add(i);
+            load[to] += shapes[i].Weight;
         }
-        // the first automatic window (the map, when it is one) gets the biggest; the rest go top to bottom, left to right
-        int big = 0;
-        for (int i = 1; i < free.Count; i++) if ((long)free[i].W * free[i].H > (long)free[big].W * free[big].H) big = i;
-        res[auto[0]] = free[big];
-        free.RemoveAt(big);
-        free.Sort((p, q) => p.Y != q.Y ? p.Y.CompareTo(q.Y) : p.X.CompareTo(q.X));
-        for (int i = 1; i < auto.Count; i++) res[auto[i]] = free[i - 1];
+        for (int f = 0; f < free.Count; f++)
+            if (groups[f].Count > 0 && new Packer(groups[f].ConvertAll(i => shapes[i]), area.W / (float)Math.Max(1, area.H)).Pack(free[f], groups[f][0] == 0 && auto[0].Share <= 0 ? side ?? "right" : null) is Box[] boxes)
+                for (int i = 0; i < boxes.Length; i++) res[groups[f][i]] = FromCells(boxes[i]);
+        // no room left: a small box over the others, each a step from the last
+        for (int i = 0; i < n; i++) if (res[i].W <= 0) res[i] = FromCells(new Box(Grid - 11 - i % 5, Grid - 11 - i % 5, 10, 10));
         return res;
+    }
+
+    private static Box ToCells(Part p)
+    {
+        int x0 = (int)Math.Round(p.X * Grid), y0 = (int)Math.Round(p.Y * Grid);
+        return new Box(x0, y0, (int)Math.Round((p.X + p.W) * Grid) - x0, (int)Math.Round((p.Y + p.H) * Grid) - y0);
+    }
+
+    private static Part FromCells(Box b) => new Part(b.X / (float)Grid, b.Y / (float)Grid, b.W / (float)Grid, b.H / (float)Grid);
+
+    /// <summary>
+    /// Fills a piece of the grid with windows, no gaps: cut in two again and again, wherever each window comes nearest to the
+    /// shape and size it wants. Every way of cutting a run of windows in a piece of some size is worked out once.
+    /// </summary>
+    private sealed class Packer
+    {
+        private const int S = Grid + 1;
+        private readonly int n;
+        private readonly float[] aspect, sum; // sum: the weights before each window
+        private readonly float cell;          // a cell's width over its height
+        private readonly float[] cost;        // by first, last, width, height; 0: not worked out
+        private readonly int[] choice;
+        private float unit;                   // cells for a weight of 1
+        private int min;
+
+        public Packer(List<(float Aspect, float Weight)> shapes, float areaAspect)
+        {
+            n = shapes.Count;
+            cell = areaAspect;
+            aspect = new float[n];
+            sum = new float[n + 1];
+            for (int i = 0; i < n; i++) { aspect[i] = shapes[i].Aspect; sum[i + 1] = sum[i] + shapes[i].Weight; }
+            cost = new float[n * n * S * S];
+            choice = new int[n * n * S * S];
+        }
+
+        /// <summary>The boxes, in the windows' order; mapSide: the first is the map, and where the others go. Null: they don't fit.</summary>
+        public Box[] Pack(Box b, string mapSide)
+        {
+            unit = b.W * b.H / sum[n];
+            for (min = 3; min > 0; min--)
+            {
+                Array.Clear(cost, 0, cost.Length);
+                var into = new Box[n];
+                if (mapSide == null || n == 1)
+                {
+                    if (float.IsInfinity(Best(0, n - 1, b.W, b.H))) continue;
+                    Put(0, n - 1, b, into);
+                    return into;
+                }
+                // the map takes a corner: some of the others stand past it all along its side, the first few in the rest of its own strip
+                bool across = mapSide == "top" || mapSide == "bottom", before = mapSide == "left" || mapSide == "top";
+                int size = across ? b.H : b.W, other = across ? b.W : b.H, at = 0, deep = 0, under = 0;
+                float best = float.PositiveInfinity;
+                float Cost(int i, int j, int along, int over) => across ? Best(i, j, over, along) : Best(i, j, along, over);
+                for (int k = 0; k < n; k++) // how many stand in the map's own strip
+                    for (int c = min; c <= size; c++)
+                    {
+                        if (c == size ? k != n - 1 : k == n - 1) continue; // nothing past the map only when all are in its strip
+                        float past = k == n - 1 ? 0 : Cost(k + 1, n - 1, size - c, other);
+                        if (past >= best) continue;
+                        for (int d = k == 0 ? other : min; d <= (k == 0 ? other : other - min); d++)
+                        {
+                            float v = past + Cost(0, 0, c, d) * 2 + (k == 0 ? 0 : Cost(1, k, c, other - d));
+                            if (v < best) { best = v; at = c; deep = d; under = k; }
+                        }
+                    }
+                if (at == 0) continue;
+                int mapAt = before ? size - at : 0, restAt = before ? 0 : at;
+                Box Piece(int a, int along, int o, int over) => across ? new Box(b.X + o, b.Y + a, over, along) : new Box(b.X + a, b.Y + o, along, over);
+                into[0] = Piece(mapAt, at, 0, deep);
+                if (under > 0) Put(1, under, Piece(mapAt, at, deep, other - deep), into);
+                if (under < n - 1) Put(under + 1, n - 1, Piece(restAt, size - at, 0, other), into);
+                return into;
+            }
+            return null;
+        }
+
+        private float Best(int i, int j, int w, int h)
+        {
+            if (w < min || h < min) return float.PositiveInfinity;
+            int at = ((i * n + j) * S + w) * S + h;
+            if (cost[at] > 0) return cost[at];
+            float best = float.PositiveInfinity;
+            int how = 0;
+            if (i == j)
+            {
+                double shape = Math.Log(w * cell / h / aspect[i]), size = Math.Log(w * h / (unit * (sum[i + 1] - sum[i])));
+                best = (float)(shape * shape + 0.7 * size * size) + 0.001f;
+            }
+            else
+                for (int k = i; k < j; k++)
+                {
+                    float part = (sum[k + 1] - sum[i]) / (sum[j + 1] - sum[i]);
+                    int cw = (int)Math.Round(w * part), ch = (int)Math.Round(h * part);
+                    for (int d = -2; d <= 2; d++)
+                    {
+                        int c = cw + d;
+                        if (c >= min && c <= w - min)
+                        {
+                            float v = Best(i, k, c, h);
+                            if (v < best && (v += Best(k + 1, j, w - c, h)) < best) { best = v; how = (k * S + c) * 2 + 1; }
+                        }
+                        c = ch + d;
+                        if (c >= min && c <= h - min)
+                        {
+                            float v = Best(i, k, w, c);
+                            if (v < best && (v += Best(k + 1, j, w, h - c)) < best) { best = v; how = (k * S + c) * 2; }
+                        }
+                    }
+                }
+            choice[at] = how;
+            return cost[at] = best;
+        }
+
+        private void Put(int i, int j, Box b, Box[] into)
+        {
+            if (i == j) { into[i] = b; return; }
+            int how = choice[((i * n + j) * S + b.W) * S + b.H], c = how / 2 % S, k = how / 2 / S;
+            if ((how & 1) != 0) { Put(i, k, new Box(b.X, b.Y, c, b.H), into); Put(k + 1, j, new Box(b.X + c, b.Y, b.W - c, b.H), into); }
+            else { Put(i, k, new Box(b.X, b.Y, b.W, c), into); Put(k + 1, j, new Box(b.X, b.Y + c, b.W, b.H - c), into); }
+        }
     }
 
     private static bool Overlap(Box a, Box b) => a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
@@ -490,17 +637,6 @@ internal sealed class SecondScreenHub
                     }
             }
         return best;
-    }
-
-    private static void Split(Box b, List<Member> ms, bool across, List<(Member, Box)> into)
-    {
-        int n = ms.Count;
-        for (int i = 0; i < n; i++)
-        {
-            if (across) { int w0 = b.W * i / n, w1 = b.W * (i + 1) / n; into.Add((ms[i], new Box(b.X + w0, b.Y, w1 - w0, b.H))); }
-            else if (b.H >= b.W) { int h0 = b.H * i / n, h1 = b.H * (i + 1) / n; into.Add((ms[i], new Box(b.X, b.Y + h0, b.W, h1 - h0))); }
-            else { int w0 = b.W * i / n, w1 = b.W * (i + 1) / n; into.Add((ms[i], new Box(b.X + w0, b.Y, w1 - w0, b.H))); }
-        }
     }
 
     /// <summary>
@@ -548,6 +684,47 @@ internal sealed class SecondScreenHub
         return false;
     }
 
+    // ------------------------------------------------------------------ switching a window (version 8: one press everywhere)
+
+    /// <summary>Its second-screen setting is on.</summary>
+    public static bool IsOn(Member m) => m.Read("On", m.Wanted);
+
+    /// <summary>A word for a settings page: off, shown, hidden, auto (comes up by itself) or waiting (no world or monitor).</summary>
+    public static string StateOf(Member m) => !IsOn(m) ? "off" : !m.Wanted ? "waiting" : m.Shown ? "shown" : m.Read("Auto", false) ? "auto" : "hidden";
+
+    /// <summary>One press: a window that is off or hidden comes up, any other is switched off (its own setting, saved). Game
+    /// thread; false when its plugin is too old to be switched from here.</summary>
+    public static bool Toggle(Member m)
+    {
+        bool has = m.Read<object>("On", null) is bool, on = IsOn(m);
+        try
+        {
+            if (!has) { m.SetShown(!m.Shown); return m.Wanted; }
+            if (on && m.Wanted && !m.Shown && !m.Read("Auto", false)) { m.SetShown(true); return true; }
+            if (!m.Write("On", !on)) return false;
+            if (!on) m.SetShown(true);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>The strip above a window (version 8): its name, previous and next monitor (none when it can't be moved), hide.</summary>
+    public struct Strip { public string Name; public Box Box, Prev, Next, Hide; }
+
+    /// <summary>A strip's height for a screen this tall.</summary>
+    public static int StripHeight(int screenH) => Math.Max(24, Math.Min(40, screenH * 28 / 1080));
+
+    /// <summary>The strip along the top of this box.</summary>
+    public static Strip StripOf(Member m, Box b, int h)
+    {
+        int k = Math.Min(h * 9 / 5, b.W / 5), x = b.X + b.W - k;
+        var s = new Strip { Name = m.Name, Box = new Box(b.X, b.Y, b.W, h), Hide = new Box(x, b.Y, k, h) };
+        if (m.Read<string>("Monitor", null) == null) return s;
+        s.Next = new Box(x - k, b.Y, k, h);
+        s.Prev = new Box(x - 2 * k, b.Y, k, h);
+        return s;
+    }
+
     // ------------------------------------------------------------------ the monitors (version 5)
 
     /// <summary>A monitor: Number as in "Screen 2" (its place in Windows' list), its bounds in desktop pixels.</summary>
@@ -574,13 +751,14 @@ internal sealed class SecondScreenHub
         return allowed.Count > 0 ? allowed[0] : null;
     }
 
-    /// <summary>The next monitor to the right of this one, round to the first.</summary>
-    public static Mon Next(List<Mon> allowed, string device)
+    /// <summary>The next monitor to the right of this one, round to the first (step -1: to the left).</summary>
+    public static Mon Next(List<Mon> allowed, string device, int step = 1)
     {
         if (allowed.Count == 0) return null;
         var l = new List<Mon>(allowed);
         l.Sort((a, b) => a.Bounds.X != b.Bounds.X ? a.Bounds.X.CompareTo(b.Bounds.X) : a.Bounds.Y.CompareTo(b.Bounds.Y));
-        return l[(l.FindIndex(m => m.Device == device) + 1) % l.Count];
+        int at = l.FindIndex(m => m.Device == device);
+        return l[at < 0 ? 0 : (at + step % l.Count + l.Count) % l.Count];
     }
 
     /// <summary>The windows on each monitor, the leader's monitor first: a window whose "Monitor" may not be used is on the leader's.</summary>
@@ -596,6 +774,12 @@ internal sealed class SecondScreenHub
             int k = l.FindIndex(g => g.Mon.Device == on.Device);
             if (k < 0) { l.Add((on, new List<Member>())); k = l.Count - 1; }
             l[k].Members.Add(members[i]);
+        }
+        // version 7: a manager has no window, so no place or button either; a monitor with only the manager on it isn't used
+        if (members[0].Manager)
+        {
+            foreach (var g in l) g.Members.RemoveAll(m => m.Manager);
+            l.RemoveAll(g => g.Members.Count == 0);
         }
         return l;
     }
@@ -697,40 +881,43 @@ internal sealed class SecondScreenHub
     /// <summary>The bar's box after the last <see cref="Lead"/> (desktop pixels), for a leader that draws it itself.</summary>
     public Box Bar { get; private set; }
 
-    /// <summary>The last <see cref="Lead"/> left the row to the leader's own window (it asked, and its window stands along the top).</summary>
-    public bool BarInWindow { get; private set; }
+    /// <summary>Always false since version 8: the hub keeps the row itself (kept for the members that ask).</summary>
+    public bool BarInWindow => false;
 
     /// <summary>The rows of buttons after the last <see cref="Lead"/>: the leader's monitor's first.</summary>
-    private readonly List<(string Device, Box Bar, List<string> Names)> rows = new List<(string Device, Box Bar, List<string> Names)>();
+    private readonly List<(string Device, Box Bar, List<string> Names, List<Strip> Strips)> rows = new List<(string Device, Box Bar, List<string> Names, List<Strip> Strips)>();
 
     /// <summary>
     /// The leader's turn: lays out every monitor in use and places every shown window, this plugin's too.
     /// <paramref name="device"/> is the leader's own monitor; when the game is on it, or it is gone, another is taken (its
-    /// bounds are read here; x, y, w and h are kept for older callers). <paramref name="barInWindow"/>: this plugin's window
-    /// is up and draws its monitor's buttons itself (version 3: only while it stands along the top; see
-    /// <see cref="BarInWindow"/>); otherwise, and on the other monitors, the hub keeps its own bar window. Returns the
-    /// members on the leader's monitor, for drawing the buttons.
+    /// bounds are read here; x, y, w and h are kept for older callers, and so is <paramref name="barInWindow"/>: since
+    /// version 8 the hub always keeps the row itself). Returns the members on the leader's monitor.
     /// </summary>
     public List<Member> Lead(string device, int x, int y, int w, int h, string side, bool barInWindow)
     {
-        var ms = Members();
+        var ms = Read(false);
         var allowed = Monitors();
         var own = PickFrom(allowed, device);
         if (ms.Count == 0 || ms[0].Name != Name || own == null) { EndLead(); return new List<Member>(); }
         side = side ?? "right";
         var groups = Group(ms, own, allowed);
+        if (groups.Count == 0) { EndLead(); return new List<Member>(); } // a manager with nobody to lay out
         rows.Clear();
         for (int i = 0; i < groups.Count; i++)
         {
             var (mon, on) = groups[i];
-            bool want = i == 0 && barInWindow && ms[0].Shown && ms[0].Full;
-            var (bar, windows, inWindow) = LayoutFull(mon.Bounds, on, side, want);
-            if (i == 0) { Bar = bar; BarInWindow = inWindow; }
+            var (bar, windows) = Layout(mon.Bounds, on, side);
+            if (i == 0) Bar = bar;
+            var strips = new List<Strip>();
+            int sh = allowed.Count > 1 ? StripHeight(mon.Bounds.H) : 0; // one monitor: nowhere to send a window
             foreach (var (m, b) in windows)
-                try { m.Place(mon.Device, b.X, b.Y, b.W, b.H); } catch { }
-            rows.Add((mon.Device, bar, on.ConvertAll(m => m.Name)));
+            {
+                if (sh > 0) strips.Add(StripOf(m, b, sh));
+                try { m.Place(mon.Device, b.X, b.Y + sh, b.W, b.H - sh); } catch { }
+            }
+            rows.Add((mon.Device, bar, on.ConvertAll(m => m.Name), strips));
 #if !LINUX
-            if (inWindow) CloseBar(mon.Device); else ShowBar(mon.Device, bar, on);
+            ShowBar(mon.Device, mon.Bounds, bar, on, strips);
 #endif
         }
 #if !LINUX
@@ -739,7 +926,7 @@ internal sealed class SecondScreenHub
         var o = own.Bounds;
         try
         {
-            AppDomain.CurrentDomain.SetData(ScreenKey, own.Device + "|" + o.X + "|" + o.Y + "|" + o.W + "|" + o.H + "|" + (BarInWindow ? 1 : 0) + "|" + DateTime.UtcNow.Ticks
+            AppDomain.CurrentDomain.SetData(ScreenKey, own.Device + "|" + o.X + "|" + o.Y + "|" + o.W + "|" + o.H + "|0|" + DateTime.UtcNow.Ticks
                 + "|" + side);
         }
         catch { }
@@ -754,14 +941,26 @@ internal sealed class SecondScreenHub
         while (clicks.TryDequeue(out var c))
         {
             int row = rows.FindIndex(r => r.Bar.Contains(c.X, c.Y));
-            if (row >= 0) Click(c.X, c.Y, rows[row].Bar, rows[row].Names);
+            if (row >= 0) { Click(c.X, c.Y, rows[row].Bar, rows[row].Names); continue; }
+            foreach (var r in rows)
+            {
+                int at = r.Strips.FindIndex(k => k.Box.Contains(c.X, c.Y));
+                if (at < 0) continue;
+                var s = r.Strips[at];
+                if (s.Prev.Contains(c.X, c.Y)) MoveNext(s.Name, -1);
+                else if (s.Next.Contains(c.X, c.Y)) MoveNext(s.Name);
+                else if (s.Hide.Contains(c.X, c.Y)) try { Members().Find(m => m.Name == s.Name)?.SetShown(false); } catch { }
+                break;
+            }
         }
         while (edits.TryDequeue(out var e))
         {
             if (e.Name == null) ResetLayout();
-            else if (e.Next) MoveNext(e.Name);
+            else if (e.Step != 0) MoveNext(e.Name, e.Step);
+            else if (e.Switch) { var m = All().Find(k => k.Name == e.Name); if (m != null) Toggle(m); }
             else if (e.Clear) ClearPart(e.Name);
             else SetPart(e.Name, e.Part);
+            nextEditFeed = 0; // shown at once
         }
         if (editWins.Count > 0)
         {
@@ -781,30 +980,29 @@ internal sealed class SecondScreenHub
     public void EndLead()
     {
         rows.Clear();
-        BarInWindow = false;
 #if !LINUX
         CloseBars();
 #endif
     }
 
     /// <summary>
-    /// Moves a window to the next monitor: its "Monitor" setting (game thread). The leader's: the others on its monitor on
+    /// Moves a window to the next monitor (step -1: the previous one): its "Monitor" setting (game thread). The leader's: the others on its monitor on
     /// Auto would follow it, so they are kept where they are first. False when there is nowhere to go or it can't be moved.
     /// </summary>
-    public bool MoveNext(string name)
+    public bool MoveNext(string name, int step = 1)
     {
 #if LINUX
         return false;
 #else
-        var ms = Members();
+        var ms = Read(false);
         var allowed = Monitors();
         if (allowed.Count < 2 || ms.Count == 0) return false;
-        return MoveNext(name, ms, LeadersMonitor(ms[0], allowed, out _, out _), allowed);
+        return MoveNext(name, ms, LeadersMonitor(ms[0], allowed, out _), allowed, step);
 #endif
     }
 
     /// <summary>The same for these members and monitors.</summary>
-    public static bool MoveNext(string name, List<Member> ms, Mon leaders, List<Mon> allowed)
+    public static bool MoveNext(string name, List<Member> ms, Mon leaders, List<Mon> allowed, int step = 1)
     {
         var groups = Group(ms, leaders, allowed);
         int at = groups.FindIndex(g => g.Members.Exists(m => m.Name == name));
@@ -812,11 +1010,17 @@ internal sealed class SecondScreenHub
         string here = groups[at].Mon.Device;
         var me = groups[at].Members.Find(m => m.Name == name);
         if (me.Read<string>("Monitor", null) == null) return false; // it has no such setting
-        if (me == ms[0])
+        // the one the windows on Auto follow: the leader, or under a manager on Auto (version 7) the first window
+        bool led = me == ms[0] || (ms[0].Manager && ms.Count > 1 && me == ms[1] && string.IsNullOrEmpty(ms[0].Read("Monitor", "")));
+        if (led)
             foreach (var m in groups[at].Members)
                 if (m != me && m.Read<string>("Monitor", null) != here) m.Write("Monitor", here);
-        if (!me.Write("Monitor", Next(allowed, here).Device)) return false;
-        if (me == ms[0]) try { AppDomain.CurrentDomain.SetData(ScreenKey, null); } catch { } // where it was no longer counts
+        var to = Next(allowed, here, step);
+        if (!me.Write("Monitor", to.Device)) return false;
+        // a box placed by hand that would lie on another one there gives way: the automatic place is free
+        if (to.Device != here && GetPart(name, out var mine) && groups.Exists(g => g.Mon.Device == to.Device && g.Members.Exists(m => m != me && m.Shown && GetPart(m.Name, out var p) && Overlap(ToCells(p), ToCells(mine)))))
+            ClearPart(name);
+        if (led) try { AppDomain.CurrentDomain.SetData(ScreenKey, null); } catch { } // where it was no longer counts
         return true;
     }
 
@@ -851,17 +1055,18 @@ internal sealed class SecondScreenHub
     {
         var l = new List<ScreenPreview>();
 #if !LINUX
-        var all = All();
+        var all = Read(true);
         adjust?.Invoke(all);
         var on = all.FindAll(m => m.Wanted);
         if (on.Count == 0) return l;
+        if (on[0].Manager && on.Count == 1) return l;
         if (on.Count > 1) foreach (var m in on) m.Full = true; // on the shared screen every window fills its place
         var allowed = Monitors();
-        var own = LeadersMonitor(on[0], allowed, out bool inWindow, out string side);
+        var own = LeadersMonitor(on[0], allowed, out string side);
         foreach (var (mon, ms) in Group(on, own, allowed))
         {
             var r = mon.Bounds;
-            var (b, windows, _) = LayoutFull(r, ms, side, l.Count == 0 && inWindow && on[0].Shown && on[0].Full);
+            var (b, windows) = Layout(r, ms, side);
             PreviewBox F(Box x, Member m) => new PreviewBox
             {
                 Name = m?.Name, Member = m, X = (x.X - r.X) / (float)r.W, Y = (x.Y - r.Y) / (float)r.H, W = x.W / (float)r.W, H = x.H / (float)r.H,
@@ -887,9 +1092,9 @@ internal sealed class SecondScreenHub
 #if !LINUX
     /// <summary>The leader's monitor: the one it laid out last (fresh), else its setting, else where it says its window is, else
     /// the first that may be used; null when there is none.</summary>
-    private static Mon LeadersMonitor(Member leader, List<Mon> allowed, out bool barInWindow, out string side)
+    private static Mon LeadersMonitor(Member leader, List<Mon> allowed, out string side)
     {
-        barInWindow = false; side = leader?.Read<string>("Side", null) ?? "right";
+        side = leader?.Read<string>("Side", null) ?? "right";
         string last = null;
         try
         {
@@ -897,7 +1102,6 @@ internal sealed class SecondScreenHub
             if (p != null && p.Length >= 7 && long.TryParse(p[6], out long t) && Math.Abs(DateTime.UtcNow.Ticks - t) < TimeSpan.TicksPerSecond * 3)
             {
                 last = p[0];
-                barInWindow = p[5] == "1";
                 if (p.Length >= 8 && p[7].Length > 0) side = p[7];
             }
         }
@@ -910,7 +1114,7 @@ internal sealed class SecondScreenHub
 
     /// <summary>
     /// Moving and sizing the windows' boxes with a mouse, in fractions of the area below the bar: drag inside a box to move
-    /// it, an edge or corner to size it; edges snap to the area's and to the other boxes'. A settings preview and the
+    /// it, an edge or corner to size it, on the <see cref="Grid"/>. A settings preview and the
     /// on-screen editor both use it. <see cref="Commit"/> gets the box when the mouse comes up (default: saved at once,
     /// game thread).
     /// </summary>
@@ -977,17 +1181,15 @@ internal sealed class SecondScreenHub
             if (edges == 15)
             {
                 b.X = start.X + dx; b.Y = start.Y + dy;
-                b.X = Math.Max(0, Math.Min(1 - b.W, b.X)); b.Y = Math.Max(0, Math.Min(1 - b.H, b.Y));
-                float sx = SnapTo(b.X, b.X + b.W, true, item), sy = SnapTo(b.Y, b.Y + b.H, false, item);
-                b.X += sx; b.Y += sy;
+                b.X = Snap(Math.Max(0, Math.Min(1 - b.W, b.X))); b.Y = Snap(Math.Max(0, Math.Min(1 - b.H, b.Y)));
             }
             else
             {
                 float l = start.X, t = start.Y, r = start.X + start.W, btm = start.Y + start.H;
-                if ((edges & 1) != 0) l = Math.Max(0, Math.Min(r - MinPart, Snap1(l + dx, true, item)));
-                if ((edges & 2) != 0) r = Math.Min(1, Math.Max(l + MinPart, Snap1(r + dx, true, item)));
-                if ((edges & 4) != 0) t = Math.Max(0, Math.Min(btm - MinPart, Snap1(t + dy, false, item)));
-                if ((edges & 8) != 0) btm = Math.Min(1, Math.Max(t + MinPart, Snap1(btm + dy, false, item)));
+                if ((edges & 1) != 0) l = Math.Max(0, Math.Min(r - MinPart, Snap(l + dx)));
+                if ((edges & 2) != 0) r = Math.Min(1, Math.Max(l + MinPart, Snap(r + dx)));
+                if ((edges & 4) != 0) t = Math.Max(0, Math.Min(btm - MinPart, Snap(t + dy)));
+                if ((edges & 8) != 0) btm = Math.Min(1, Math.Max(t + MinPart, Snap(btm + dy)));
                 b = new Part(l, t, r - l, btm - t);
             }
             b = Clamp(b);
@@ -1024,8 +1226,8 @@ internal sealed class SecondScreenHub
             float h = Math.Max(MinPart, Math.Min(1, start.H + Math.Abs(ay - by) - spreadY));
             float x = start.X + start.W / 2 + (ax + bx) / 2 - pinchX - w / 2, y = start.Y + start.H / 2 + (ay + by) / 2 - pinchY - h / 2;
             x = Math.Max(0, Math.Min(1 - w, x)); y = Math.Max(0, Math.Min(1 - h, y));
-            float l = Snap1(x, true, item), t = Snap1(y, false, item);
-            float right = Math.Min(1, Math.Max(l + MinPart, Snap1(x + w, true, item))), bottom = Math.Min(1, Math.Max(t + MinPart, Snap1(y + h, false, item)));
+            float l = Snap(x), t = Snap(y);
+            float right = Math.Min(1, Math.Max(l + MinPart, Snap(x + w))), bottom = Math.Min(1, Math.Max(t + MinPart, Snap(y + h)));
             var b = Clamp(new Part(l, t, right - l, bottom - t));
             if (b.X == item.Box.X && b.Y == item.Box.Y && b.W == item.Box.W && b.H == item.Box.H) return false;
             item.Box = b;
@@ -1043,12 +1245,12 @@ internal sealed class SecondScreenHub
             return true;
         }
 
-        /// <summary>The picked box nudged by dx, dy (arrow keys) and kept.</summary>
+        /// <summary>The picked box nudged a cell the way of dx, dy (arrow keys) and kept.</summary>
         public bool Nudge(float dx, float dy)
         {
             var item = Find(Picked);
             if (item == null || Busy) return false;
-            var b = item.Box; b.X += dx; b.Y += dy;
+            var b = item.Box; b.X += Math.Sign(dx) / (float)Grid; b.Y += Math.Sign(dy) / (float)Grid;
             item.Box = Clamp(b); item.Custom = true;
             try { Commit?.Invoke(item.Name, item.Box); } catch { }
             return true;
@@ -1060,46 +1262,15 @@ internal sealed class SecondScreenHub
             var item = Find(Picked);
             if (item == null || Busy) return false;
             var b = item.Box;
-            float cx = b.X + b.W / 2, cy = b.Y + b.H / 2;
-            b.W *= factor; b.H *= factor;
-            b.X = cx - b.W / 2; b.Y = cy - b.H / 2;
+            float d = (factor > 1 ? 1f : -1f) / Grid; // a cell on every side
+            if (d < 0 && (b.W + 2 * d < MinPart || b.H + 2 * d < MinPart)) return false;
+            b.X -= d; b.Y -= d; b.W += 2 * d; b.H += 2 * d;
+            if (b.X < 0) { b.W += b.X; b.X = 0; }
+            if (b.Y < 0) { b.H += b.Y; b.Y = 0; }
+            b.W = Math.Min(b.W, 1 - b.X); b.H = Math.Min(b.H, 1 - b.Y);
             item.Box = Clamp(b); item.Custom = true;
             try { Commit?.Invoke(item.Name, item.Box); } catch { }
             return true;
-        }
-
-        private const float SnapDist = 0.012f, Grid = 0.005f;
-
-        /// <summary>One edge: to the nearest other edge close by, else to the grid.</summary>
-        private float Snap1(float v, bool across, Item self)
-        {
-            float best = SnapDist, to = (float)(Math.Round(v / Grid) * Grid);
-            foreach (float e in Edges(across, self))
-                if (Math.Abs(e - v) < best) { best = Math.Abs(e - v); to = e; }
-            return to;
-        }
-
-        /// <summary>A moved box: the shift that brings its nearer edge onto another edge close by (or the grid).</summary>
-        private float SnapTo(float a, float b, bool across, Item self)
-        {
-            float best = SnapDist, shift = (float)(Math.Round(a / Grid) * Grid) - a;
-            foreach (float e in Edges(across, self))
-            {
-                if (Math.Abs(e - a) < best) { best = Math.Abs(e - a); shift = e - a; }
-                if (Math.Abs(e - b) < best) { best = Math.Abs(e - b); shift = e - b; }
-            }
-            return shift;
-        }
-
-        private IEnumerable<float> Edges(bool across, Item self)
-        {
-            yield return 0; yield return 1;
-            foreach (var i in Items)
-            {
-                if (i == self) continue;
-                if (across) { yield return i.Box.X; yield return i.Box.X + i.Box.W; }
-                else { yield return i.Box.Y; yield return i.Box.Y + i.Box.H; }
-            }
         }
     }
 
@@ -1140,7 +1311,7 @@ internal sealed class SecondScreenHub
     private readonly Dictionary<string, BarWindow> barWins = new Dictionary<string, BarWindow>(); // by monitor
     private readonly ConcurrentQueue<Point> clicks = new ConcurrentQueue<Point>();
 
-    private void ShowBar(string device, Box bar, List<Member> ms)
+    private void ShowBar(string device, Box screen, Box bar, List<Member> ms, List<Strip> strips)
     {
         if (!barWins.TryGetValue(device, out var barWin) || barWin.Gone)
         {
@@ -1157,7 +1328,9 @@ internal sealed class SecondScreenHub
             if (made == null) return;
             barWins[device] = barWin = made;
         }
-        barWin.Show(bar, Buttons(new Box(0, 0, bar.W, bar.H), ms));
+        Box In(Box b) => new Box(b.X - screen.X, b.Y - screen.Y, b.W, b.H);
+        barWin.Show(screen, In(bar), Buttons(In(bar), ms),
+            strips.ConvertAll(s => new Strip { Name = s.Name, Box = In(s.Box), Hide = In(s.Hide), Prev = s.Prev.W > 0 ? In(s.Prev) : s.Prev, Next = s.Next.W > 0 ? In(s.Next) : s.Next }));
     }
 
     private void CloseBar(string device)
@@ -1182,11 +1355,15 @@ internal sealed class SecondScreenHub
         timer.Start();
     }
 
-    /// <summary>The thin bar of buttons across the top of the second screen, on its own thread.</summary>
+    /// <summary>The row of buttons across the top of a monitor and the strip above each window, on its own thread: one window
+    /// the size of the monitor, cut (its Region) to just those, so everything else shows and is clicked through it.</summary>
     private sealed class BarWindow : Form
     {
         private readonly ConcurrentQueue<Point> clicks;
-        private volatile List<Button> buttons = new List<Button>();
+        private List<Button> buttons = new List<Button>(); // these four: the window's own thread
+        private List<Strip> strips = new List<Strip>();
+        private Box row;
+        private string cut = "";
         private volatile bool gone;
         private long fed = DateTime.UtcNow.Ticks; // the last Show
         public bool Gone => gone;
@@ -1219,17 +1396,28 @@ internal sealed class SecondScreenHub
             base.WndProc(ref m);
         }
 
-        /// <summary>Any thread: stand at bar (desktop pixels) with these buttons (bar-relative).</summary>
-        public void Show(Box bar, List<Button> list)
+        /// <summary>Any thread: stand on this monitor (desktop pixels) with this row, its buttons and these strips (in it).</summary>
+        public void Show(Box screen, Box bar, List<Button> list, List<Strip> over)
         {
-            buttons = list;
             Interlocked.Exchange(ref fed, DateTime.UtcNow.Ticks);
             try
             {
                 BeginInvoke(new Action(() =>
                 {
-                    var r = new Rectangle(bar.X, bar.Y, bar.W, bar.H);
-                    if (Bounds != r) Bounds = r;
+                    buttons = list; strips = over; row = bar;
+                    var key = new StringBuilder().Append(bar.W).Append(',').Append(bar.H);
+                    foreach (var s in over) key.Append('|').Append(s.Box.X).Append(',').Append(s.Box.Y).Append(',').Append(s.Box.W).Append(',').Append(s.Box.H);
+                    if (key.ToString() != cut)
+                    {
+                        cut = key.ToString();
+                        var r = new Region(new Rectangle(bar.X, bar.Y, bar.W, bar.H));
+                        foreach (var s in over) r.Union(new Rectangle(s.Box.X, s.Box.Y, s.Box.W, s.Box.H));
+                        var was = Region;
+                        Region = r;
+                        was?.Dispose();
+                    }
+                    var at = new Rectangle(screen.X, screen.Y, screen.W, screen.H);
+                    if (Bounds != at) Bounds = at;
                     Invalidate();
                 }));
             }
@@ -1253,8 +1441,9 @@ internal sealed class SecondScreenHub
             var g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            DrawBarBack(g, new Rectangle(0, 0, ClientSize.Width, ClientSize.Height));
-            foreach (var b in buttons) DrawButton(g, b);
+            DrawBarBack(g, new Rectangle(row.X, row.Y, row.W, row.H));
+            if (!EditingAny) foreach (var b in buttons) DrawButton(g, b); // the editor over it is see-through
+            foreach (var s in strips) DrawStrip(g, s);
         }
     }
 
@@ -1333,6 +1522,40 @@ internal sealed class SecondScreenHub
         => DrawKey(g, new Rectangle(b.Box.X, b.Box.Y, b.Box.W, b.Box.H), b.Edit ? (b.Shown ? "DONE" : "EDIT LAYOUT") : b.Name.ToUpperInvariant() + (b.Waiting ? "  \u00B7 AUTO" : ""),
             b.Shown, b.Edit ? Hot : Accent, b.Edit ? (Color?)null : b.Shown ? Accent : b.Waiting ? Hot : Color.FromArgb(70, 84, 96));
 
+    private static void DrawStrip(Graphics g, Strip s)
+    {
+        var r = new Rectangle(s.Box.X, s.Box.Y, s.Box.W, s.Box.H);
+        using (var back = new SolidBrush(Back)) g.FillRectangle(back, r);
+        int end = s.Prev.W > 0 ? s.Prev.X : s.Hide.X;
+        using (var f = new Font("Segoe UI", Math.Max(9, r.Height * 0.46f), FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var tb = new SolidBrush(Dim))
+        using (var fmt = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            g.DrawString(s.Name.ToUpperInvariant(), f, tb, new RectangleF(r.X + r.Height * 0.35f, r.Y, Math.Max(1, end - r.X - r.Height * 0.5f), r.Height), fmt);
+        DrawIconKey(g, s.Prev, Glyph.Prev);
+        DrawIconKey(g, s.Next, Glyph.Next);
+        DrawIconKey(g, s.Hide, Glyph.Close);
+    }
+
+    private enum Glyph { Prev, Next, Close }
+
+    /// <summary>A small key with an arrow or a cross on it.</summary>
+    private static void DrawIconKey(Graphics g, Box b, Glyph icon)
+    {
+        if (b.W < 8 || b.H < 8) return;
+        var c = icon == Glyph.Close ? Dim : Accent;
+        float x = b.X + 2, y = b.Y + 2, w = b.W - 4, h = b.H - 4, cx = x + w / 2, cy = y + h / 2, u = Math.Min(w, h) * 0.26f;
+        using (var path = CutBox(new RectangleF(x, y, w, h), h * 0.28f))
+        using (var fill = new SolidBrush(Color.FromArgb(14, 20, 28)))
+        using (var edge = new Pen(Color.FromArgb(110, c), 1)) { g.FillPath(fill, path); g.DrawPath(edge, path); }
+        if (icon == Glyph.Close)
+            using (var pen = new Pen(c, Math.Max(1.5f, h * 0.08f))) { g.DrawLine(pen, cx - u, cy - u, cx + u, cy + u); g.DrawLine(pen, cx - u, cy + u, cx + u, cy - u); }
+        else
+        {
+            float d = icon == Glyph.Prev ? -u : u;
+            using (var full = new SolidBrush(c)) g.FillPolygon(full, new[] { new PointF(cx + d, cy), new PointF(cx - d * 0.7f, cy - u), new PointF(cx - d * 0.7f, cy + u) });
+        }
+    }
+
     /// <summary>A key with cut corners: lit or not, in this colour, with a light at its left when given one.</summary>
     private static void DrawKey(Graphics g, Rectangle r, string text, bool lit, Color c, Color? light)
     {
@@ -1358,7 +1581,8 @@ internal sealed class SecondScreenHub
             using var f = new Font("Segoe UI", Math.Max(8, r.Height * 0.38f), FontStyle.Bold, GraphicsUnit.Pixel);
             using var tb = new SolidBrush(lit ? Ink : Dim);
             using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-            g.DrawString(text, f, tb, new RectangleF(at, r.Y, Math.Max(1, r.Right - r.Height * 0.2f - at), r.Height), fmt);
+            if (light == null) at = r.X + r.Height * 0.1f;
+            g.DrawString(text, f, tb, new RectangleF(at, r.Y, Math.Max(1, r.Right - r.Height * (light == null ? 0.1f : 0.2f) - at), r.Height), fmt);
         }
         finally { g.Restore(st); }
     }
@@ -1405,7 +1629,7 @@ internal sealed class SecondScreenHub
 
     private readonly Dictionary<string, EditWindow> editWins = new Dictionary<string, EditWindow>(); // by monitor
     private long nextEditFeed;
-    private struct EditOp { public string Name; public Part Part; public bool Clear, Next; }
+    private struct EditOp { public string Name; public Part Part; public bool Clear, Switch; public int Step; }
     private readonly ConcurrentQueue<EditOp> edits = new ConcurrentQueue<EditOp>();
 
     private void SetEditing(bool on)
@@ -1422,8 +1646,9 @@ internal sealed class SecondScreenHub
     public bool Editing => editWins.Count > 0;
 
     /// <summary>
-    /// Puts the layout editor over every monitor in use (game thread): each shown window as a box to drag or size, Next
-    /// screen, Reset and Done at the top. It takes no focus from the game. False when no second screen is on.
+    /// Puts the layout editor over every monitor in use (game thread): each shown window as a box to drag or size, with keys to
+    /// move it to another monitor or switch it off; the list of all windows, Reset and Done at the top. It takes no focus from
+    /// the game. False when there is no monitor for it.
     /// </summary>
     public bool StartEdit()
     {
@@ -1453,9 +1678,17 @@ internal sealed class SecondScreenHub
     /// <summary>An overlay on each monitor in use, with its windows as they are now; those no longer in use close.</summary>
     private void FeedEditor()
     {
-        var l = EditingAny ? Previews() : new List<ScreenPreview>(); // the flag gone: ended from another plugin's row
-        if (l.Count == 0) { EndEdit(); return; }
-        bool several = Monitors().Count > 1;
+        var free = EditingAny ? Monitors() : new List<Mon>(); // the flag gone: ended from another plugin's row
+        if (free.Count == 0) { EndEdit(); return; }
+        var l = Previews();
+        if (l.Count == 0) // every window is off: one empty monitor, to switch them on again from
+        {
+            var m = free.Find(k => editWins.ContainsKey(k.Device)) ?? free[0];
+            var r = m.Bounds; var a = Area(r);
+            l.Add(new ScreenPreview { Mon = m, Area = new PreviewBox { Y = (a.Y - r.Y) / (float)r.H, W = 1, H = a.H / (float)r.H } });
+        }
+        bool several = free.Count > 1;
+        var all = All().ConvertAll(m => new KeyValuePair<string, string>(m.Name, StateOf(m)));
         foreach (var d in new List<string>(editWins.Keys))
             if (!l.Exists(p => p.Mon.Device == d)) { var old = editWins[d]; editWins.Remove(d); try { old.Shut(); } catch { } }
         foreach (var p in l)
@@ -1467,7 +1700,7 @@ internal sealed class SecondScreenHub
                 if (w == null) continue;
                 editWins[p.Mon.Device] = w;
             }
-            w.Feed(r, p.Area, EditorItems(p.Area, p.Boxes), several);
+            w.Feed(r, p.Area, EditorItems(p.Area, p.Boxes), several, all);
         }
     }
 
@@ -1487,7 +1720,7 @@ internal sealed class SecondScreenHub
     }
 
     /// <summary>
-    /// The editor over the second screen, on its own thread: a dark veil with each shown window as a box, Reset layout and
+    /// The editor over the second screen, on its own thread: a dark veil with each shown window as a box on the grid, and Displays (every window's switch), Reset layout and
     /// Done along the top. Changes go to the game thread through the queue (saved there).
     /// </summary>
     private sealed class EditWindow : Form
@@ -1498,7 +1731,9 @@ internal sealed class SecondScreenHub
         private long fed = DateTime.UtcNow.Ticks; // the last Feed
         private Rectangle bounds;
         private PreviewBox area;
-        private Rectangle resetBtn, doneBtn, nextBtn; // nextBtn: only with several monitors to use
+        private Rectangle resetBtn, doneBtn, listBtn;
+        private List<KeyValuePair<string, string>> all = new List<KeyValuePair<string, string>>(); // every window and its state
+        private bool listOpen;
         private bool several;
         private long keepUntil; // just let go: the game thread hasn't saved the box yet, so its older boxes are skipped
         public bool Gone => gone;
@@ -1541,7 +1776,7 @@ internal sealed class SecondScreenHub
         }
 
         /// <summary>Any thread: the monitor, the area below the bar and the windows (kept while one is being dragged).</summary>
-        public void Feed(Rectangle b, PreviewBox a, List<Editor.Item> items, bool several)
+        public void Feed(Rectangle b, PreviewBox a, List<Editor.Item> items, bool several, List<KeyValuePair<string, string>> all)
         {
             Interlocked.Exchange(ref fed, DateTime.UtcNow.Ticks);
             try
@@ -1551,6 +1786,7 @@ internal sealed class SecondScreenHub
                     if (b != bounds) { bounds = b; Bounds = b; }
                     area = a;
                     this.several = several;
+                    this.all = all;
                     if (editor.Busy || DateTime.UtcNow.Ticks < keepUntil) return;
                     editor.Set(items);
                     Invalidate();
@@ -1595,15 +1831,72 @@ internal sealed class SecondScreenHub
             Invalidate(PickedPx());
         }
 
+        private bool keyed; // the last press was on a box's key: a second one isn't a double-click on the box
+
+        private Rectangle BoxPx(Editor.Item it)
+        {
+            var a = AreaPx;
+            return Rectangle.Round(new RectangleF(a.X + it.Box.X * a.Width, a.Y + it.Box.Y * a.Height, it.Box.W * a.Width, it.Box.H * a.Height));
+        }
+
+        /// <summary>The keys along the bottom of a box: previous and next monitor (with several to use), and off.</summary>
+        private void Keys(Rectangle r, out Rectangle prev, out Rectangle next, out Rectangle off)
+        {
+            int n = several ? 3 : 1, gap = 6, w = Math.Min(64, (r.Width - 32) / n - gap), h = Math.Min(40, r.Height / 3), y = r.Bottom - h - 14, x = r.X + (r.Width - n * (w + gap) + gap) / 2;
+            prev = next = Rectangle.Empty;
+            if (several) { prev = new Rectangle(x, y, w, h); next = new Rectangle(x + w + gap, y, w, h); x += 2 * (w + gap); }
+            off = new Rectangle(x, y, w, h);
+        }
+
+        /// <summary>The list of every window, under its button: two columns of switches.</summary>
+        private Rectangle ListBox(out int w, out int h)
+        {
+            int rows = (all.Count + 1) / 2, top = Math.Max(24, (int)AreaPx.Y);
+            w = Math.Min(300, (ClientSize.Width - 40) / 2);
+            h = Math.Max(26, Math.Min(46, (ClientSize.Height - top - 40) / Math.Max(1, rows)));
+            return new Rectangle(ClientSize.Width - 2 * w - 24, top + 4, 2 * w + 20, rows * h + 14);
+        }
+
+        private Rectangle ListKey(int i)
+        {
+            var b = ListBox(out int w, out int h);
+            int rows = (all.Count + 1) / 2;
+            return new Rectangle(b.X + 8 + i / rows * (w + 4), b.Y + 8 + i % rows * h, w - 4, h - 4);
+        }
+
         private bool Press(Point at, float handle)
         {
+            keyed = false;
             if (doneBtn.Contains(at)) { Shut(); return false; }
-            if (nextBtn.Contains(at))
+            if (listBtn.Contains(at)) { listOpen = !listOpen; Invalidate(); return false; }
+            if (listOpen)
             {
-                if (editor.Items.Exists(i => i.Name == editor.Picked)) { keepUntil = 0; edits.Enqueue(new EditOp { Name = editor.Picked, Next = true }); }
-                return false;
+                var box = ListBox(out _, out _);
+                if (box.Contains(at))
+                {
+                    for (int i = 0; i < all.Count; i++) if (ListKey(i).Contains(at)) { keepUntil = 0; edits.Enqueue(new EditOp { Name = all[i].Key, Switch = true }); break; }
+                    return false;
+                }
+                listOpen = false;
+                Invalidate();
             }
             if (resetBtn.Contains(at)) { keepUntil = 0; edits.Enqueue(new EditOp { Name = null }); return false; }
+            // the keys on the boxes, the picked one's first: it is drawn on top
+            var order = new List<Editor.Item>(editor.Items);
+            order.Reverse();
+            order.Sort((p, q) => (q.Name == editor.Picked ? 1 : 0) - (p.Name == editor.Picked ? 1 : 0));
+            foreach (var it in order)
+            {
+                var r = BoxPx(it);
+                if (!r.Contains(at)) continue;
+                Keys(r, out var prev, out var next, out var off);
+                bool p = prev.Contains(at), n = next.Contains(at), o = off.Contains(at);
+                if (!p && !n && !o) break;
+                keepUntil = 0;
+                edits.Enqueue(o ? new EditOp { Name = it.Name, Switch = true } : new EditOp { Name = it.Name, Step = p ? -1 : 1 });
+                lastTapTicks = 0; keyed = true;
+                return false;
+            }
             ToArea(at, out float fx, out float fy);
             bool took = editor.Down(fx, fy, handle / Math.Max(1, AreaPx.Width), handle / Math.Max(1, AreaPx.Height));
             Invalidate();
@@ -1620,6 +1913,7 @@ internal sealed class SecondScreenHub
         /// <summary>Back to its automatic place: the box at this point.</summary>
         private void Automatic(Point at)
         {
+            if (keyed || at.Y < AreaPx.Y || (listOpen && ListBox(out _, out _).Contains(at))) return;
             ToArea(at, out float fx, out float fy);
             if (editor.EdgesAt(fx, fy, 0, 0, out var item) == 0 || item == null) return;
             keepUntil = 0;
@@ -1718,21 +2012,55 @@ internal sealed class SecondScreenHub
             float px = Math.Max(11, barH * 0.42f);
             using var font = new Font("Segoe UI", px, FontStyle.Bold, GraphicsUnit.Pixel);
             using var small = new Font("Segoe UI", px * 0.8f, FontStyle.Regular, GraphicsUnit.Pixel);
-            // the top: what to do, Reset layout, Done
+            // the grid
+            using (var thin = new Pen(Color.FromArgb(26, 40, 52), 1))
+            using (var thick = new Pen(Color.FromArgb(44, 70, 90), 1))
+                for (int i = 0; i <= Grid; i++)
+                {
+                    var pen = i % 6 == 0 ? thick : thin;
+                    float x = a.X + a.Width * i / Grid, y = a.Y + a.Height * i / Grid;
+                    g.DrawLine(pen, x, a.Y, x, a.Bottom);
+                    g.DrawLine(pen, a.X, y, a.Right, y);
+                }
+            // the top: what to do, Displays, Reset layout, Done
             int pad = Math.Max(3, barH / 8), bw = Math.Max(110, barH * 4);
             doneBtn = new Rectangle(ClientSize.Width - pad - bw, pad, bw, barH - 2 * pad);
             resetBtn = new Rectangle(doneBtn.X - pad - bw, pad, bw, barH - 2 * pad);
-            nextBtn = several ? new Rectangle(resetBtn.X - pad - bw, pad, bw, barH - 2 * pad) : Rectangle.Empty;
+            listBtn = new Rectangle(resetBtn.X - pad - bw, pad, bw, barH - 2 * pad);
             DrawBarBack(g, new Rectangle(0, 0, ClientSize.Width, barH));
-            if (several) DrawKey(g, nextBtn, "NEXT SCREEN", editor.Items.Exists(i => i.Name == editor.Picked), Accent, null);
+            DrawKey(g, listBtn, "DISPLAYS " + all.FindAll(k => k.Value != "off").Count + "/" + all.Count, listOpen, Accent, null);
             DrawKey(g, resetBtn, "RESET LAYOUT", false, Accent, null);
             DrawKey(g, doneBtn, "DONE", true, Hot, null);
             using (var hint = new SolidBrush(Ink))
-                g.DrawString("Drag a window to move it, an edge or corner (or two fingers) to size it. Double-click or double-tap one: its automatic place." + (several ? " Next screen: moves the picked one." : ""),
-                    small, hint, new RectangleF(pad * 3, 0, Math.Max(10, (several ? nextBtn : resetBtn).X - pad * 6), barH), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
+                g.DrawString("Drag a window to move it, an edge or two fingers to size it. Double-tap: automatic place. Displays: switch windows on and off.",
+                    small, hint, new RectangleF(pad * 3, 0, Math.Max(10, listBtn.X - pad * 6), barH), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
             // the windows, the picked one on top
-            foreach (var it in editor.Items) if (it.Name != editor.Picked) PaintBox(g, a, it, font, false);
-            foreach (var it in editor.Items) if (it.Name == editor.Picked) PaintBox(g, a, it, font, true);
+            foreach (var it in editor.Items) if (it.Name != editor.Picked) PaintItem(g, a, it, font, false);
+            foreach (var it in editor.Items) if (it.Name == editor.Picked) PaintItem(g, a, it, font, true);
+            if (editor.Items.Count == 0)
+                using (var hint = new SolidBrush(Ink))
+                using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                    g.DrawString("Nothing is shown here. Press DISPLAYS to switch windows on.", font, hint, a, fmt);
+            if (!listOpen) return;
+            var list = ListBox(out _, out _);
+            using (var back = new SolidBrush(Back)) g.FillRectangle(back, list);
+            using (var pen = new Pen(Accent, 1)) g.DrawRectangle(pen, list);
+            for (int i = 0; i < all.Count; i++)
+            {
+                string st = all[i].Value;
+                DrawKey(g, ListKey(i), all[i].Key.ToUpperInvariant() + (st == "off" || st == "shown" ? "" : "  \u00B7 " + st.ToUpperInvariant()), st != "off", Accent,
+                    st == "off" ? Color.FromArgb(70, 84, 96) : st == "shown" ? Accent : Hot);
+            }
+        }
+
+        private void PaintItem(Graphics g, RectangleF a, Editor.Item it, Font font, bool picked)
+        {
+            PaintBox(g, a, it, font, picked);
+            Keys(BoxPx(it), out var prev, out var next, out var off);
+            Box B(Rectangle r) => new Box(r.X, r.Y, r.Width, r.Height);
+            DrawIconKey(g, B(prev), Glyph.Prev);
+            DrawIconKey(g, B(next), Glyph.Next);
+            DrawKey(g, off, "OFF", false, Hot, null);
         }
 
         private static void PaintBox(Graphics g, RectangleF a, Editor.Item it, Font font, bool picked)
@@ -1743,7 +2071,7 @@ internal sealed class SecondScreenHub
             DrawFrame(g, r, c, Color.FromArgb(120, c), 0);
             using (var tb = new SolidBrush(Ink))
             using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
-                g.DrawString(it.Name.ToUpperInvariant() + "\n" + (int)Math.Round(it.Box.W * 100) + "% x " + (int)Math.Round(it.Box.H * 100) + "%" + (it.Custom ? "" : " (automatic)"), font, tb, r, fmt);
+                g.DrawString(it.Name.ToUpperInvariant() + "\n" + (int)Math.Round(it.Box.W * 100) + "% x " + (int)Math.Round(it.Box.H * 100) + "%" + (it.Custom ? "" : " (automatic)"), font, tb, new Rectangle(r.X + 6, r.Y + 6, r.Width - 12, Math.Max(10, r.Height * 2 / 3 - 14)), fmt);
             using (var hb = new SolidBrush(c)) g.FillRectangle(hb, r.Right - 12, r.Bottom - 12, 8, 8);
         }
     }
@@ -1797,7 +2125,7 @@ internal sealed class SecondScreenHub
             if (panels.Exists(p => p.Entry == e) || e == null || e.Length < 3 || !(e[0] is string name) || !(e[1] is Func<bool> wanted) || !(e[2] is Action<Graphics, int, int> draw)) continue;
             name = name.Replace('|', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim();
             if (name.Length > 40) name = name.Substring(0, 40);
-            if (name.Length == 0 || All().Exists(m => m.Name == name && m.Order != PanelOrder)) continue; // a plugin's own window has the name (one left by a host that stopped is replaced)
+            if (name.Length == 0 || Read(true).Exists(m => m.Name == name && m.Order != PanelOrder)) continue; // a plugin's own window has the name (one left by a host that stopped is replaced)
             panels.Add(new Panel(e, name, wanted, draw, e.Length > 3 ? e[3] as Action<int, int, int> : null, e.Length > 4 && e[4] is int fps ? fps : 4));
         }
     }

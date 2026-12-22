@@ -402,32 +402,8 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
         Check("Each in its own window", "Give each panel shown on the second screen a window of its own: each gets its own button in the second screen's row " +
             "and its own box in the shared layout, to place and size apart (drag them in the preview on the right, or Edit on 2nd screen).",
             s.SecondScreenSplit, v => { Set(x => x.SecondScreenSplit = v); SecondScreen.Relayout(); RecreateControls(false); });
-        if (s.SecondScreenSplit)
-        {
-            // each panel's window on a monitor of its own choosing
-            const string tip = " window goes on (never the one the game is on). Auto: with the others, on the leading window's monitor.";
-            if (s.SecondScreenShip) MonitorCombo("Ship monitor", "Which monitor the ship's" + tip, s.SecondScreenShipMonitor, HullSettings.ViewKey);
-            if (s.SecondScreenLog) MonitorCombo("Log monitor", "Which monitor the damage log's" + tip, s.SecondScreenLogMonitor, HullSettings.LogKey);
-            if (s.SecondScreenStatus) MonitorCombo("Board monitor", "Which monitor the status board's" + tip, s.SecondScreenStatusMonitor, HullSettings.StatusKey);
-        }
-
-        Section("SHARE WITH THE SYSTEM MAP");
-        Combo("Share the screen", "Share the monitor with the SDX2 3D Star Map's own second-screen window: the map leaves a strip free along one side and the panels stand in it. " +
-            "The window goes to the monitor the map is on. While the map's window isn't open (or isn't filling its screen) the panels fill the whole screen. Needs a 3D Star Map build that knows about sharing.",
-            SecondScreen.ShareLabels, Math.Max(0, Array.IndexOf(SecondScreen.Shares, s.SecondScreenShare)), i => Set(x => x.SecondScreenShare = SecondScreen.Shares[i]));
-        Slider("Share", s.SecondScreenSharePercent, 10, 70, v => Set(x => x.SecondScreenSharePercent = (int)(Math.Round(v / 5) * 5)), v => (int)(Math.Round(v / 5) * 5) + "%",
-            "How much of the monitor the panels take: of its width beside the map, of its height above or below it.");
+        Note("Now: " + SecondScreen.State + ".");
         EndColumn();
-        y += 0.02f;
-        foreach (string line in new[]
-        {
-            "Now: " + SecondScreen.State + ".",
-        })
-        {
-            Controls.Add(new MyGuiControlLabel(new Vector2(leftL, y), text: line, textScale: 0.7f,
-                originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER) { ColorMask = new Vector4(0.75f, 0.75f, 0.75f, 1) });
-            y += RowH * 0.75f;
-        }
         // the shared second screen on the right, the panels' preview under it with the room that's left
         float end = SharedScreenControls(rightL, top);
         float room = H / 2 - 0.11f - end;

@@ -27,8 +27,7 @@ public static class HullHelp
             "- Monitor picks the monitor. It needs a second monitor: with only one it stays off (the setting is kept) and opens once another is connected.\n" +
             "- Double-click the window to switch between filling the screen and a normal window you can move and size. Clicking it never takes the keyboard or mouse from the game.\n" +
             "- While the window is open the panels leave the HUD, unless On the HUD too is ticked (/hull screen hud).\n" +
-            "- Share the screen puts the panels beside the SDX2 3D Star Map's own second-screen window, on the same monitor: left, right, above or below the map, taking the share you set " +
-            "(/hull screen share right 30). The map makes room; while its window isn't open the panels fill the whole screen.\n" +
+            "- With other Protogen plugins' windows on the monitor, all of them are sized to fit it and what they show. Edit layout on the second screen moves and sizes them, and Displays there switches them on and off. With several monitors, the arrows above a window send it to another one.\n" +
             "- The window closes with the world and comes back with the next one. Closing it yourself turns the setting off.\n" +
             "- The window needs Windows. On Linux it is left out; the HUD panels and the LCD apps work the same."),
 
