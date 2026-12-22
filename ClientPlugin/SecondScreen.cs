@@ -50,6 +50,7 @@ internal static class SecondScreen
     public static SecondScreenHub Hub => null;
     public const string HubName = "Damage Control";
     public static void Relayout() { }
+    public static int Monitors => 1;
     public static void Reset() { }
     public static void Update() { }
 #else
@@ -80,6 +81,9 @@ internal static class SecondScreen
 
     /// <summary>The layout changed (the settings tab): placed again at once.</summary>
     public static void Relayout() { nextLead = 0; nextPoll = 0; hub?.Replaced(); }
+
+    /// <summary>How many monitors there are (the layout editor needs a second one: it would cover the game).</summary>
+    public static int Monitors { get { try { return Screen.AllScreens.Length; } catch { return 1; } } }
 
     public static void Load()
     {

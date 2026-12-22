@@ -36,7 +36,8 @@ internal sealed partial class SettingsScreen
         Buttons(("Edit on 2nd screen", "Puts the layout editor over the second screen: drag each window to move it, an edge or corner to size it. " +
                 "Done (top right) ends it. The Edit layout button in the second screen's row of buttons does the same.", () =>
             {
-                if (hub == null || !hub.StartEdit()) note = SecondScreenHub.EditingAny ? "The layout is already being edited on the second screen." : "No second screen is on to edit.";
+                if (SecondScreen.Monitors < 2) note = "The editor needs a second monitor: it would cover the game.";
+                else if (hub == null || !hub.StartEdit()) note = SecondScreenHub.EditingAny ? "The layout is already being edited on the second screen." : "No second screen is on to edit.";
                 else note = "Editing the layout on the second screen: Done (top right) ends it.";
                 RecreateControls(false);
             }),
