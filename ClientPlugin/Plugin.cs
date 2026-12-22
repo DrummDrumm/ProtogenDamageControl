@@ -32,6 +32,7 @@ public class Plugin : IPlugin
         }
         catch (Exception e) { Log.Write("patching failed, the panel won't draw: " + e); }
         PanelMouse.Init();
+        try { SecondScreen.Load(); } catch (Exception e) { Log.Write("second screen hub failed: " + e.Message); }
     }
 
     public void Update()
@@ -62,6 +63,7 @@ public class Plugin : IPlugin
         try { harmony?.UnpatchAll(Id); } catch { }
         LcdTextureGuard.Remove();
         try { SecondScreen.Reset(); } catch { }
+        try { SecondScreen.Unload(); } catch { }
         try { HullMonitor.Reset(); } catch { }
     }
 

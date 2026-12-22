@@ -45,6 +45,8 @@ internal static class SecondScreen
     public static string State => Unavailable;
     public static void Set(bool on) { }
     public static List<string> ScreenNames() => new List<string> { "Not available on Linux" };
+    public static void Load() { }
+    public static void Unload() { }
     public static void Reset() { }
     public static void Update() { }
 #else
@@ -57,6 +59,75 @@ internal static class SecondScreen
     private static string seenAt = "";
     private static double nextPoll, lastFrame;
     private static string lastKey;
+
+    /// <summary>
+    /// The shared second screen (<see cref="SecondScreenHub"/>): with another Protogen plugin's second screen on too,
+    /// the leader lays out the monitor and keeps a row of show / hide buttons across its top. Hidden with that button,
+    /// the window closes but the setting stays on (not saved: the next world opens it again).
+    /// </summary>
+    private static SecondScreenHub hub;
+    private static bool hidden, ledShared;
+    private static string hubDevice;
+    private static Rectangle hubRect;
+    private static double nextLead;
+
+    public static void Load()
+    {
+        try
+        {
+            hub = new SecondScreenHub("Damage Control", SecondScreenHub.DamageControlOrder,
+                () => HullConfig.Current.SecondScreen && MySession.Static != null,
+                () => IsOpen,
+                SetShown,
+                () => HullConfig.Current.SecondScreenSharePercent,
+                (d, x, y, w, h) =>
+                {
+                    hubDevice = d; hubRect = new Rectangle(x, y, w, h);
+                    if (IsOpen && win.Full) win.Place(LeaveGuest(d, hubRect));
+                },
+                () => IsOpen && win.Full);
+            hub.Load();
+        }
+        catch (Exception e) { Plugin.Log.Write("second screen hub failed: " + e.Message); hub = null; }
+    }
+
+    public static void Unload()
+    {
+        try { hub?.Unload(); } catch { }
+        hub = null;
+    }
+
+    /// <summary>The hub's button (game thread): show or hide the window without switching the setting.</summary>
+    private static void SetShown(bool on)
+    {
+        if (on) { hidden = false; closedHere = false; if (HullConfig.Current.SecondScreen && MySession.Static != null) Open(); }
+        else { hidden = true; if (win != null) Close(); }
+    }
+
+    private static bool HubShared => hub != null && hub.Shared;
+
+    /// <summary>
+    /// Every half second: lead the shared screen when this plugin is first in the order. Only while another plugin's
+    /// second screen is on too, so on its own (or beside an older map build) the window works as before.
+    /// </summary>
+    private static void Lead(HullSettings s)
+    {
+        if (hub == null) return;
+        bool shared = hub.Shared;
+        if (!shared)
+        {
+            // the other screens went: take down the bar this plugin kept (leaving and joining again closes it)
+            if (ledShared) { hub.Unload(); hub.Load(); }
+            ledShared = false;
+            return;
+        }
+        if (!hub.Leads()) { ledShared = false; return; }
+        var all = Screen.AllScreens;
+        var scr = (IsOpen ? Find(all, win.Display) : null) ?? PickScreen(s, all);
+        var b = scr.Bounds;
+        hub.Lead(scr.DeviceName, b.X, b.Y, b.Width, b.Height, s.SecondScreenShare, false);
+        ledShared = true;
+    }
 
     public static bool IsOpen => win != null && !win.Gone;
 
@@ -73,7 +144,9 @@ internal static class SecondScreen
         get
         {
             var s = HullConfig.Current;
+            if (!IsOpen && s.SecondScreen && hidden) return "on, hidden (its button on the second screen brings it back)";
             if (!IsOpen) return s.SecondScreen ? "on, but no window could be opened" : "off";
+            if (win.Full && hub != null && hub.Placed) return "on (sharing the second screen with the other Protogen plugins)";
             return "on" + (!win.Full ? " (a normal window; double-click it to fill the screen)" : sharing ? " (sharing the screen with the System Map, " + s.SecondScreenShare + ")" : "");
         }
     }
@@ -99,14 +172,9 @@ internal static class SecondScreen
         {
             var s = HullConfig.Current;
             var all = Screen.AllScreens;
-            Screen scr = null;
-            // with sharing on, the monitor the map's window is on; else the one it was last on, if it's still
-            // connected; else the one picked in the settings; else the first that isn't the main one
-            if (s.SecondScreenShare != "off" && MapOn(out string dev, out _)) scr = Find(all, dev);
-            if (scr == null && s.SecondScreenMonitor >= 1 && s.SecondScreenMonitor <= all.Length) scr = all[s.SecondScreenMonitor - 1];
-            scr ??= Find(all, s.SecondScreenLast);
-            if (scr == null) foreach (var a in all) if (!a.Primary) { scr = a; break; }
-            scr ??= Screen.PrimaryScreen;
+            // on the shared screen: the monitor the leader placed it on
+            var scr = hub != null && hub.Placed ? Find(all, hubDevice) : null;
+            scr ??= PickScreen(s, all);
             ScreenWindow.Log = Plugin.Log.Throttled;
             // as it was last: filling the monitor or a normal window (the first time: a window on the main monitor, filling any other).
             // With one monitor it is always a normal window: borderless it would cover the game. The saved mode is kept for
@@ -118,10 +186,25 @@ internal static class SecondScreen
             win = ScreenWindow.Start(scr.Bounds, full, s.SecondScreenWindow);
             if (win == null) { Plugin.Log.Write("second screen: the window didn't start"); return; }
             lastKey = null; lastFrame = 0; nextPoll = 0;
+            hub?.Replaced();
             measurer ??= new GdiPainter();
         }
         catch (Exception e) { Plugin.Log.Write("second screen failed to open: " + e); win = null; }
         finally { opening = false; }
+    }
+
+    /// <summary>
+    /// The monitor to open on: with sharing on, the one the map's window is on; else the one picked in the settings;
+    /// else the one it was last on, if it's still connected; else the first that isn't the main one.
+    /// </summary>
+    private static Screen PickScreen(HullSettings s, Screen[] all)
+    {
+        Screen scr = null;
+        if (s.SecondScreenShare != "off" && MapOn(out string dev, out _)) scr = Find(all, dev);
+        if (scr == null && s.SecondScreenMonitor >= 1 && s.SecondScreenMonitor <= all.Length) scr = all[s.SecondScreenMonitor - 1];
+        scr ??= Find(all, s.SecondScreenLast);
+        if (scr == null) foreach (var a in all) if (!a.Primary) { scr = a; break; }
+        return scr ?? Screen.PrimaryScreen;
     }
 
     private static Screen Find(Screen[] all, string device)
@@ -142,7 +225,7 @@ internal static class SecondScreen
     }
 
     /// <summary>The world is closing: the window goes, the setting stays (it opens again with the next world).</summary>
-    public static void Reset() { Close(); closedHere = false; }
+    public static void Reset() { Close(); closedHere = false; hidden = false; hubDevice = null; }
 
     private static void Note(string text)
     {
@@ -168,21 +251,26 @@ internal static class SecondScreen
     public static void Update()
     {
         var s = HullConfig.Current;
-        if (!s.SecondScreen) { closedHere = false; if (win != null) Close(); return; }
+        hub?.Tick(); // clicks on the hub's bar, when this plugin keeps it
+        double now = HullMonitor.Now;
+        if (now >= nextLead) { nextLead = now + 0.5; try { Lead(s); } catch (Exception e) { Plugin.Log.Throttled("second screen hub failed: " + e.Message); } }
+        if (!s.SecondScreen) { closedHere = false; hidden = false; if (win != null) Close(); return; }
+        if (hidden && !HubShared) hidden = false; // no other screen left, so no button to bring it back: it comes back now
         if (win == null)
         {
-            if (!closedHere && MySession.Static != null) { Open(); if (win == null) closedHere = true; }
+            if (!hidden && !closedHere && MySession.Static != null) { Open(); if (win == null) closedHere = true; }
             return;
         }
         if (win.Gone)
         {
-            // closed with its own close button (or Alt+F4): the setting goes off
+            // closed with its own close button (or Alt+F4): on the shared screen it is only hidden (its button brings
+            // it back); on its own the setting goes off
             try { RememberWindow(s, true); } catch { }
             win = null; sharing = false; Note(null); Host(null, default);
-            HullConfig.Change(x => x.SecondScreen = false);
+            if (HubShared) hidden = true;
+            else HullConfig.Change(x => x.SecondScreen = false);
             return;
         }
-        double now = HullMonitor.Now;
         if (now >= nextPoll) { nextPoll = now + 0.5; Place(s); }
         if (now - lastFrame < FrameTime) return;
         Record(s, now);
@@ -196,6 +284,14 @@ internal static class SecondScreen
             sharing = false;
             RememberWindow(s);
             if (!win.Full) { Note(null); Host(null, default); Remember(s); return; }
+            if (hub != null && hub.Placed && hubDevice != null)
+            {
+                // the shared screen's leader places it: keep to that place (again each poll, in case the window wasn't
+                // ready the first time), and no Side note, so an older map build doesn't make room for it as well
+                Note(null);
+                win.Place(LeaveGuest(hubDevice, hubRect));
+                return;
+            }
             var all = Screen.AllScreens;
             var scr = Find(all, win.Display) ?? Screen.PrimaryScreen;
             if (s.SecondScreenShare == "off") { Note(null); win.Place(LeaveGuest(scr.DeviceName, scr.Bounds)); Remember(s); return; }
