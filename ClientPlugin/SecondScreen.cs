@@ -47,6 +47,9 @@ internal static class SecondScreen
     public static List<string> ScreenNames() => new List<string> { "Not available on Linux" };
     public static void Load() { }
     public static void Unload() { }
+    public static SecondScreenHub Hub => null;
+    public const string HubName = "Damage Control";
+    public static void Relayout() { }
     public static void Reset() { }
     public static void Update() { }
 #else
@@ -55,7 +58,7 @@ internal static class SecondScreen
     private const double FrameTime = 1 / 20.0;
     private static ScreenWindow win;
     private static GdiPainter measurer;
-    private static bool closedHere, opening, sharing, modeForced;
+    private static bool closedHere, opening, sharing, modeForced, sharedFill;
     private static string seenAt = "";
     private static double nextPoll, lastFrame;
     private static string lastKey;
@@ -71,11 +74,18 @@ internal static class SecondScreen
     private static Rectangle hubRect;
     private static double nextLead;
 
+    /// <summary>The shared second screen, for the settings tab's preview and its buttons.</summary>
+    public static SecondScreenHub Hub => hub;
+    public const string HubName = "Damage Control";
+
+    /// <summary>The layout changed (the settings tab): placed again at once.</summary>
+    public static void Relayout() { nextLead = 0; nextPoll = 0; hub?.Replaced(); }
+
     public static void Load()
     {
         try
         {
-            hub = new SecondScreenHub("Damage Control", SecondScreenHub.DamageControlOrder,
+            hub = new SecondScreenHub(HubName, SecondScreenHub.DamageControlOrder,
                 () => HullConfig.Current.SecondScreen && MySession.Static != null,
                 () => IsOpen,
                 SetShown,
@@ -270,7 +280,7 @@ internal static class SecondScreen
         if (win != null) try { RememberWindow(HullConfig.Current, true); } catch { }
         win?.CloseSoon();
         win = null;
-        sharing = false;
+        sharing = false; sharedFill = false;
         Note(null);
         Host(null, default);
     }
@@ -333,6 +343,10 @@ internal static class SecondScreen
         try
         {
             sharing = false;
+            // on the shared screen every window fills its place (the Fill setting is for a window on its own); not saved
+            bool shared = HubShared;
+            if (shared && !win.Full) { sharedFill = true; win.SetFull(true); }
+            else if (!shared && sharedFill) { sharedFill = false; if (s.SecondScreenMode == "window") win.SetFull(false); }
             RememberWindow(s);
             if (!win.Full) { Note(null); Host(null, default); Remember(s); return; }
             if (hub != null && hub.Placed && hubDevice != null)
@@ -396,8 +410,8 @@ internal static class SecondScreen
     /// </summary>
     private static void RememberWindow(HullSettings s, bool closing = false)
     {
-        if (win.Full) modeForced = false; // filled by hand: that is the mode now
-        string mode = modeForced ? s.SecondScreenMode : win.Full ? "full" : "window", at = win.Windowed;
+        if (win.Full && !sharedFill) modeForced = false; // filled by hand: that is the mode now
+        string mode = modeForced || sharedFill ? s.SecondScreenMode : win.Full ? "full" : "window", at = win.Windowed;
         bool still = closing || at == seenAt;
         seenAt = at;
         if (at.Length == 0 || !still) at = s.SecondScreenWindow;

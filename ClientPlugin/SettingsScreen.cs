@@ -17,7 +17,7 @@ namespace ProtogenHullView;
 /// the look, the second screen and help. Changes apply (and are saved) at once; the right side previews the panel as it will look.
 /// Laid out like the Camera Overlays and System Map windows.
 /// </summary>
-internal sealed class SettingsScreen : MyGuiScreenBase
+internal sealed partial class SettingsScreen : MyGuiScreenBase
 {
     private const float RowH = 0.046f, W = 0.86f, H = 0.97f, CtrlW = 0.17f;
     private const float MinBack = 0.96f;
@@ -61,7 +61,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         if (!binding)
         {
             bool taken = false;
-            try { taken = MapInput(); } catch (Exception e) { mapDrag = null; Plugin.Log.Throttled("preview mouse: " + e.Message); }
+            try { taken = LayoutInput() || MapInput(); } catch (Exception e) { mapDrag = null; Plugin.Log.Throttled("preview mouse: " + e.Message); }
             if (!taken) base.HandleInput(receivedFocusInThisUpdate);
             return;
         }
@@ -115,6 +115,7 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     {
         base.RecreateControls(constructor);
         preview = null;
+        layoutPreview = null;
         if (page < 0 || page >= Pages.Length) page = 0;
         var caption = AddCaption("Protogen Systems Damage Control");
         float top = caption.Position.Y + caption.Size.Y / 2 + 0.02f;
@@ -411,7 +412,10 @@ internal sealed class SettingsScreen : MyGuiScreenBase
                 originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER) { ColorMask = new Vector4(0.75f, 0.75f, 0.75f, 1) });
             y += RowH * 0.75f;
         }
-        PreviewBox(rightL, top, 0.42f);
+        // the shared second screen on the right, the panels' preview under it with the room that's left
+        float end = SharedScreenControls(rightL, top);
+        float room = H / 2 - 0.11f - end;
+        if (room >= 0.12f) PreviewBox(rightL, end + 0.004f, room);
     }
 
     /// <summary>The Help tab: the topics of <see cref="HullHelp"/> in a scrolling box, above the window's bottom rows.</summary>
@@ -612,6 +616,11 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     {
         if (remake) { remake = false; RecreateControls(false); }
         if (!base.Draw()) return false;
+        if (layoutPreview is Vector4 lp)
+        {
+            try { DrawLayout(lp); }
+            catch (Exception e) { layoutPreview = null; Plugin.Log.Throttled("second screen layout preview failed: " + e.Message); }
+        }
         if (preview is Vector4 pv)
         {
             try
