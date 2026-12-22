@@ -259,6 +259,9 @@ internal sealed class SecondScreenHub
 #endif
     }
 
+    /// <summary>Stop leading: takes down the bar window this plugin kept (when the screen stops being shared, or its second screen goes off).</summary>
+    public void EndLead() => CloseBarIfAny();
+
     private void CloseBarIfAny()
     {
 #if !LINUX

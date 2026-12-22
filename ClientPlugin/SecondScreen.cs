@@ -66,7 +66,7 @@ internal static class SecondScreen
     /// the window closes but the setting stays on (not saved: the next world opens it again).
     /// </summary>
     private static SecondScreenHub hub;
-    private static bool hidden, ledShared;
+    private static bool hidden;
     private static string hubDevice;
     private static Rectangle hubRect;
     private static double nextLead;
@@ -113,20 +113,12 @@ internal static class SecondScreen
     private static void Lead(HullSettings s)
     {
         if (hub == null) return;
-        bool shared = hub.Shared;
-        if (!shared)
-        {
-            // the other screens went: take down the bar this plugin kept (leaving and joining again closes it)
-            if (ledShared) { hub.Unload(); hub.Load(); }
-            ledShared = false;
-            return;
-        }
-        if (!hub.Leads()) { ledShared = false; return; }
+        // not leading (on its own, or another plugin leads): take down any bar this plugin kept
+        if (!hub.Shared || !hub.Leads()) { hub.EndLead(); return; }
         var all = Screen.AllScreens;
         var scr = (IsOpen ? Find(all, win.Display) : null) ?? PickScreen(s, all);
         var b = scr.Bounds;
         hub.Lead(scr.DeviceName, b.X, b.Y, b.Width, b.Height, s.SecondScreenShare, false);
-        ledShared = true;
     }
 
     public static bool IsOpen => win != null && !win.Gone;
