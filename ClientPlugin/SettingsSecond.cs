@@ -24,6 +24,8 @@ internal sealed partial class SettingsScreen
     private RectangleF layoutArea;
     private string layoutHover;
     private const float LayoutPreviewH = 0.2f;
+    /// <summary>Which monitor in use the preview shows (version 5: one preview for each), 0 = the leader's.</summary>
+    private int layoutScreen;
 
     /// <summary>The shared second screen's part of the tab, in a column from x down; returns where it ends.</summary>
     private float SharedScreenControls(float x, float top)
@@ -31,12 +33,25 @@ internal sealed partial class SettingsScreen
         var hub = SecondScreen.Hub;
         Column(x, x + 0.14f, top);
         Section("SHARED SECOND SCREEN");
+        // several monitors in use: one preview for each, picked here
+        var previews = hub?.Previews() ?? new List<SecondScreenHub.ScreenPreview>();
+        layoutScreen = Math.Max(0, Math.Min(layoutScreen, previews.Count - 1));
+        if (previews.Count > 1)
+        {
+            var pick = new List<(string, string, Action)>();
+            for (int i = 0; i < previews.Count && i < 4; i++)
+            {
+                int k = i;
+                pick.Add(((k == layoutScreen ? "> " : "") + previews[k].Title, "Show " + previews[k].Title + "'s windows in the preview below.", () => { layoutScreen = k; RecreateControls(false); }));
+            }
+            Buttons(pick.ToArray());
+        }
         layoutPreview = new Vector4(x, y - 0.012f, W / 2 - x - 0.03f, LayoutPreviewH);
         y += LayoutPreviewH + 0.002f;
         Buttons(("Edit on 2nd screen", "Puts the layout editor over the second screen: drag each window to move it, an edge or corner to size it. " +
                 "Done (top right) ends it. The Edit layout button in the second screen's row of buttons does the same.", () =>
             {
-                if (SecondScreen.Monitors < 2) note = "The editor needs a second monitor: it would cover the game.";
+                if (!SecondScreen.HasMonitor) note = "The editor needs a second monitor: it would cover the game.";
                 else if (hub == null || !hub.StartEdit()) note = SecondScreenHub.EditingAny ? "The layout is already being edited on the second screen." : "No second screen is on to edit.";
                 else note = "Editing the layout on the second screen: Done (top right) ends it.";
                 RecreateControls(false);
@@ -99,7 +114,8 @@ internal sealed partial class SettingsScreen
         c.Clear();
         c.Rect(tl.X, tl.Y, bw, bh, new HudColor(0, 0, 0, 150));
         var hub = SecondScreen.Hub;
-        if (hub == null || !hub.Preview(out float aspect, out var bar, out var area, out var boxes))
+        var previews = hub?.Previews();
+        if (previews == null || previews.Count == 0)
         {
             layoutArea = default;
             layoutEditor.Set(new List<SecondScreenHub.Editor.Item>());
@@ -107,6 +123,9 @@ internal sealed partial class SettingsScreen
             c.Replay(0, 0);
             return;
         }
+        var shown = previews[Math.Max(0, Math.Min(layoutScreen, previews.Count - 1))];
+        float aspect = shown.Aspect;
+        var bar = shown.Bar; var area = shown.Area; var boxes = shown.Boxes;
         float dw = Math.Min(bw - 8, (bh - 8) * aspect), dh = dw / aspect;
         float ox = (float)Math.Round(tl.X + (bw - dw) / 2), oy = (float)Math.Round(tl.Y + (bh - dh) / 2);
         var edge = new HudColor(255, 255, 255, 60);

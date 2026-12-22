@@ -477,7 +477,7 @@ public class HullSession : MySessionComponentBase
                 else if (arg == "layout" && Array.IndexOf(HullSettings.ScreenLayouts, arg2) >= 0) HullConfig.Change(s => s.SecondScreenLayout = arg2);
                 else if (arg == "board" && Array.IndexOf(HullSettings.ScreenBoards, arg2) >= 0) HullConfig.Change(s => s.SecondScreenBoard = arg2);
                 else if (arg == "hud") HullConfig.Change(s => s.SecondScreenHud = arg2 == "on" || (arg2 != "off" && !s.SecondScreenHud));
-                else if (arg == "monitor" && int.TryParse(arg2, out int mon)) { HullConfig.Change(s => { s.SecondScreenMonitor = mon; s.SecondScreenLast = ""; }); SecondScreen.Reset(); }
+                else if (arg == "monitor" && int.TryParse(arg2, out int mon)) SecondScreen.SetMonitor(null, SecondScreen.DeviceOf(mon)); // 0: Auto
                 else if (arg == "") SecondScreen.Set(!SecondScreen.IsOpen);
                 var n = HullConfig.Current;
                 Say("Second screen: " + SecondScreen.State + ". Sharing with the 3D Star Map: " + n.SecondScreenShare + (n.SecondScreenShare == "off" ? "" : " " + n.SecondScreenSharePercent + "%") +

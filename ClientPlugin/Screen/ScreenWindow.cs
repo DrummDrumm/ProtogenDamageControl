@@ -169,6 +169,25 @@ internal sealed class ScreenWindow : Form
         catch { }
     }
 
+    /// <summary>
+    /// Game thread: a normal window back onto this monitor (it was dragged onto the game's): centred, no bigger than it.
+    /// </summary>
+    public void MoveOnto(Rectangle mon)
+    {
+        try
+        {
+            if (!IsHandleCreated || gone) return;
+            BeginInvoke(new Action(() =>
+            {
+                if (full) return;
+                if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+                int w = Math.Min(Width, mon.Width), h = Math.Min(Height, mon.Height);
+                Bounds = new Rectangle(mon.X + (mon.Width - w) / 2, mon.Y + (mon.Height - h) / 2, w, h);
+            }));
+        }
+        catch { }
+    }
+
     /// <summary>Game thread: where it stands while it has no border. Nothing moves while it is a normal window.</summary>
     public void Place(Rectangle r)
     {

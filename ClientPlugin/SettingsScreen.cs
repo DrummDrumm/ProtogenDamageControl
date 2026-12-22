@@ -374,9 +374,8 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
         Check("On a second screen", "Show the panels in a window of their own on another monitor, as large as they fit (/hull screen). Needs a second monitor: with one it stays off and opens once another is connected. " +
             "Double-click the window to switch between filling the screen and a normal window you can move and size. It never takes the keyboard or mouse from the game.",
             s.SecondScreen, v => { SecondScreen.Set(v); RecreateControls(false); });
-        var screens = SecondScreen.ScreenNames();
-        Combo("Monitor", "Which monitor the window fills. Auto: the one it was last on, else the first that isn't the main one.",
-            screens, Math.Max(0, Math.Min(screens.Count - 1, s.SecondScreenMonitor)), i => { Set(x => { x.SecondScreenMonitor = i; x.SecondScreenLast = ""; }); SecondScreen.Reset(); });
+        MonitorCombo("Monitor", "Which monitor the window goes on (never the one the game is on). Auto: with the other Protogen windows, else the one it was last on.",
+            s.SecondScreenDevice, null);
         Check("On the HUD too", "Keep the panels on the game's HUD while they are on the second screen. Off: they are only on the second screen while its window is open.",
             s.SecondScreenHud, v => Set(x => x.SecondScreenHud = v));
 
@@ -402,7 +401,15 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
             s.SecondScreenStatus, v => { Set(x => x.SecondScreenStatus = v); SecondScreen.Relayout(); remake = true; });
         Check("Each in its own window", "Give each panel shown on the second screen a window of its own: each gets its own button in the second screen's row " +
             "and its own box in the shared layout, to place and size apart (drag them in the preview on the right, or Edit on 2nd screen).",
-            s.SecondScreenSplit, v => { Set(x => x.SecondScreenSplit = v); SecondScreen.Relayout(); remake = true; });
+            s.SecondScreenSplit, v => { Set(x => x.SecondScreenSplit = v); SecondScreen.Relayout(); RecreateControls(false); });
+        if (s.SecondScreenSplit)
+        {
+            // each panel's window on a monitor of its own choosing
+            const string tip = " window goes on (never the one the game is on). Auto: with the others, on the leading window's monitor.";
+            if (s.SecondScreenShip) MonitorCombo("Ship monitor", "Which monitor the ship's" + tip, s.SecondScreenShipMonitor, HullSettings.ViewKey);
+            if (s.SecondScreenLog) MonitorCombo("Log monitor", "Which monitor the damage log's" + tip, s.SecondScreenLogMonitor, HullSettings.LogKey);
+            if (s.SecondScreenStatus) MonitorCombo("Board monitor", "Which monitor the status board's" + tip, s.SecondScreenStatusMonitor, HullSettings.StatusKey);
+        }
 
         Section("SHARE WITH THE SYSTEM MAP");
         Combo("Share the screen", "Share the monitor with the SDX2 3D Star Map's own second-screen window: the map leaves a strip free along one side and the panels stand in it. " +
@@ -811,6 +818,14 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
         sl.ValueChanged += x => { v.Text = show(x.Value); try { set(x.Value); } catch (Exception e) { Plugin.Log.Throttled("setting failed: " + e.Message); } };
         Controls.Add(sl); Controls.Add(v);
         y += RowH;
+    }
+
+    /// <summary>A Monitor setting: Auto, then each monitor the second screen may use (the game's isn't listed); saved as its DeviceName.</summary>
+    private void MonitorCombo(string text, string tip, string device, string panelKey)
+    {
+        var choices = SecondScreenHub.Choices();
+        int at = Math.Max(0, choices.FindIndex(c => c.Key == (device ?? "")));
+        Combo(text, tip, choices.ConvertAll(c => c.Value), at, i => { SecondScreen.SetMonitor(panelKey, choices[i].Key); remake = true; });
     }
 
     private void Combo(string text, string tip, IList<string> items, int selected, Action<int> set)

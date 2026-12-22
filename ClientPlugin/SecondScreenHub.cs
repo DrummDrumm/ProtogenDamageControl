@@ -51,6 +51,16 @@ namespace ProtogenHullView;
 /// its handle exists. Two fingers on a window in the editor size it (<see cref="Editor.PinchDown"/>). Every window draws
 /// <see cref="DrawFrame"/> last, for the same border. Another optional key: "Auto" (bool: the window comes up by itself when
 /// it has something to show, and is hidden until then; its button says so).
+/// Version 5: several monitors, and never the game's. A window stands on the monitor its "Monitor" key names; "" (Auto), or
+/// one that is gone or has the game on it: the leader's. The leader lays out every monitor in use, each with its own row of
+/// buttons for the windows on it, and the editor covers them all ("Next screen" moves the picked window). The monitor the
+/// game's window is on (<see cref="GameDevice"/>; not always Windows' main one) is never used: choose with
+/// <see cref="Monitors"/>, <see cref="Pick(string[])"/> and <see cref="Choices"/>, and Wanted is false unless
+/// <see cref="Available"/>. Every window has its own "Monitor" setting, also when a plugin has several.
+/// <see cref="Previews"/> gives a settings page one preview for each monitor in use.
+/// Also version 5: panels from any plugin ("Protogen.SecondScreen.Panels.1", see SecondScreenPanel.cs): a name and a draw
+/// callback, no window of its own. One of the hub's copies hosts them (<see cref="Tick"/> does it all); they are members
+/// like the others.
 /// </summary>
 internal sealed class SecondScreenHub
 {
@@ -63,6 +73,9 @@ internal sealed class SecondScreenHub
     public const string LayoutKey = "Protogen.SecondScreen.Hub.LayoutStamp";
 
     private readonly object[] entry;
+#if !LINUX
+    private bool isPanel; // the hub of a panel hosted here, not a plugin's own
+#endif
     private List<object[]> list;
     private long placedAt;
     private string lastPlace = "";
@@ -105,8 +118,9 @@ internal sealed class SecondScreenHub
     {
         try { if (list != null) lock (list) list.Remove(entry); } catch { }
 #if !LINUX
-        CloseBar();
+        CloseBars();
         EndEdit();
+        if (!isPanel) DropPanels();
 #endif
     }
 
@@ -426,12 +440,16 @@ internal sealed class SecondScreenHub
     }
 
     /// <summary>
-    /// A click at x, y on the row (the same pixels as <paramref name="bar"/>): shows or hides that plugin's window, or
-    /// starts / ends editing the layout. Game thread only.
+    /// A click at x, y on the leader's own monitor's row (the same pixels as <paramref name="bar"/>): shows or hides that
+    /// plugin's window, or starts / ends editing the layout. Game thread only.
     /// </summary>
-    public bool Click(int x, int y, Box bar)
+    public bool Click(int x, int y, Box bar) => Click(x, y, bar, rows.Count > 0 ? rows[0].Names : null);
+
+    /// <summary>The same on a row with these windows' buttons (null: everyone's).</summary>
+    private bool Click(int x, int y, Box bar, List<string> names)
     {
         var ms = Members();
+        if (names != null) ms = ms.FindAll(m => names.Contains(m.Name));
         foreach (var b in Buttons(bar, ms))
             if (b.Box.Contains(x, y))
             {
@@ -449,6 +467,148 @@ internal sealed class SecondScreenHub
         return false;
     }
 
+    // ------------------------------------------------------------------ the monitors (version 5)
+
+    /// <summary>A monitor: Number as in "Screen 2" (its place in Windows' list), its bounds in desktop pixels.</summary>
+    public sealed class Mon
+    {
+        public string Device; public int Number; public Box Bounds; public bool Primary;
+    }
+
+    /// <summary>Those the second screen may use: all but the game's, Windows' main one last.</summary>
+    public static List<Mon> Allowed(List<Mon> all, string game)
+    {
+        var l = all.FindAll(m => m.Device != game && !m.Primary);
+        l.AddRange(all.FindAll(m => m.Device != game && m.Primary));
+        return l;
+    }
+
+    /// <summary>The first of these names that may be used, else the first monitor that may; null when there is none.</summary>
+    public static Mon PickFrom(List<Mon> allowed, params string[] names)
+    {
+        foreach (var n in names)
+            if (!string.IsNullOrEmpty(n)) { var m = allowed.Find(k => k.Device == n); if (m != null) return m; }
+        return allowed.Count > 0 ? allowed[0] : null;
+    }
+
+    /// <summary>The next monitor to the right of this one, round to the first.</summary>
+    public static Mon Next(List<Mon> allowed, string device)
+    {
+        if (allowed.Count == 0) return null;
+        var l = new List<Mon>(allowed);
+        l.Sort((a, b) => a.Bounds.X != b.Bounds.X ? a.Bounds.X.CompareTo(b.Bounds.X) : a.Bounds.Y.CompareTo(b.Bounds.Y));
+        return l[(l.FindIndex(m => m.Device == device) + 1) % l.Count];
+    }
+
+    /// <summary>The windows on each monitor, the leader's monitor first: a window whose "Monitor" may not be used is on the leader's.</summary>
+    public static List<(Mon Mon, List<Member> Members)> Group(List<Member> members, Mon leaders, List<Mon> allowed)
+    {
+        var l = new List<(Mon Mon, List<Member> Members)>();
+        if (leaders == null || members.Count == 0) return l;
+        l.Add((leaders, new List<Member>()));
+        for (int i = 0; i < members.Count; i++)
+        {
+            string want = i == 0 ? null : members[i].Read<string>("Monitor", null);
+            var on = string.IsNullOrEmpty(want) ? leaders : allowed.Find(m => m.Device == want) ?? leaders;
+            int k = l.FindIndex(g => g.Mon.Device == on.Device);
+            if (k < 0) { l.Add((on, new List<Member>())); k = l.Count - 1; }
+            l[k].Members.Add(members[i]);
+        }
+        return l;
+    }
+
+    /// <summary>The monitors the second screen may use now (never the game's); empty with one monitor, or on Linux.</summary>
+    public static List<Mon> Monitors() => Allowed(AllMonitors(), GameDevice);
+
+    /// <summary>There is a monitor for the second screen.</summary>
+    public static bool Available => Monitors().Count > 0;
+
+    /// <summary>The monitor for a window: the first of these DeviceNames that may be used (its setting, then the last it was
+    /// on), else the first that may; null when there is none.</summary>
+    public static Mon Pick(params string[] names) => PickFrom(Monitors(), names);
+
+    /// <summary>For a settings page's Monitor list: Auto ("") first, then each monitor that may be used.</summary>
+    public static List<KeyValuePair<string, string>> Choices()
+    {
+        var l = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("", "Auto (with the others)") };
+        var all = Monitors();
+        all.Sort((a, b) => a.Number.CompareTo(b.Number));
+        foreach (var m in all) l.Add(new KeyValuePair<string, string>(m.Device, "Screen " + m.Number + ": " + m.Bounds.W + "x" + m.Bounds.H));
+        return l;
+    }
+
+#if LINUX
+    public static string GameDevice => null;
+    private static List<Mon> AllMonitors() => new List<Mon>();
+#else
+    /// <summary>Asked from Windows each time: Screen.AllScreens keeps a list that can miss a monitor being plugged or unplugged.</summary>
+    private static List<Mon> AllMonitors()
+    {
+        var l = new List<Mon>();
+        try
+        {
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr dc, IntPtr r, IntPtr data) =>
+            {
+                var i = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+                if (GetMonitorInfo(h, ref i))
+                    l.Add(new Mon { Device = i.Device, Number = l.Count + 1, Primary = (i.Flags & 1) != 0, Bounds = new Box(i.Left, i.Top, i.Right - i.Left, i.Bottom - i.Top) });
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch { }
+        return l;
+    }
+
+    private delegate bool MonitorProc(IntPtr monitor, IntPtr dc, IntPtr rect, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorProc proc, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfo
+    {
+        public int Size, Left, Top, Right, Bottom, WorkLeft, WorkTop, WorkRight, WorkBottom, Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
+    private static IntPtr gameWindow;
+    private static string gameDevice;
+    private static long gameLooked;
+
+    /// <summary>
+    /// The DeviceName of the monitor the game's window is on, looked up again twice a second (minimised: where it was);
+    /// Windows' main monitor while the window isn't known.
+    /// </summary>
+    public static string GameDevice
+    {
+        get
+        {
+            long now = DateTime.UtcNow.Ticks;
+            if (gameDevice != null && Math.Abs(now - gameLooked) < TimeSpan.TicksPerSecond / 2) return gameDevice;
+            gameLooked = now;
+            try
+            {
+                if (gameWindow == IntPtr.Zero || !IsWindow(gameWindow)) gameWindow = FindGame();
+                if (gameWindow != IntPtr.Zero)
+                {
+                    if (!IsIconic(gameWindow) || gameDevice == null) gameDevice = Screen.FromHandle(gameWindow).DeviceName;
+                    return gameDevice;
+                }
+            }
+            catch { }
+            try { return Screen.PrimaryScreen?.DeviceName; } catch { return null; }
+        }
+    }
+
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+
+    /// <summary>The game's own window (not one of the plugins', which are in the same process).</summary>
+    private static IntPtr FindGame()
+    {
+        try { return VRage.MyVRage.Platform?.Windows?.Window is Control c && c.IsHandleCreated ? c.Handle : IntPtr.Zero; } catch { return IntPtr.Zero; }
+    }
+#endif
+
     // ------------------------------------------------------------------ leading (game thread, every half second)
 
     /// <summary>The bar's box after the last <see cref="Lead"/> (desktop pixels), for a leader that draws it itself.</summary>
@@ -457,48 +617,74 @@ internal sealed class SecondScreenHub
     /// <summary>The last <see cref="Lead"/> left the row to the leader's own window (it asked, and its window stands along the top).</summary>
     public bool BarInWindow { get; private set; }
 
+    /// <summary>The rows of buttons after the last <see cref="Lead"/>: the leader's monitor's first.</summary>
+    private readonly List<(string Device, Box Bar, List<string> Names)> rows = new List<(string Device, Box Bar, List<string> Names)>();
+
     /// <summary>
-    /// The leader's turn: lays out the monitor <paramref name="device"/> (bounds in desktop pixels) and places every
-    /// shown window, this plugin's too. <paramref name="barInWindow"/>: this plugin's window is up and draws the buttons
-    /// itself (version 3: only while it stands along the top; see <see cref="BarInWindow"/>); otherwise the hub keeps its
-    /// own bar window. Returns the members, for drawing the buttons.
+    /// The leader's turn: lays out every monitor in use and places every shown window, this plugin's too.
+    /// <paramref name="device"/> is the leader's own monitor; when the game is on it, or it is gone, another is taken (its
+    /// bounds are read here; x, y, w and h are kept for older callers). <paramref name="barInWindow"/>: this plugin's window
+    /// is up and draws its monitor's buttons itself (version 3: only while it stands along the top; see
+    /// <see cref="BarInWindow"/>); otherwise, and on the other monitors, the hub keeps its own bar window. Returns the
+    /// members on the leader's monitor, for drawing the buttons.
     /// </summary>
     public List<Member> Lead(string device, int x, int y, int w, int h, string side, bool barInWindow)
     {
         var ms = Members();
-        if (ms.Count == 0 || ms[0].Name != Name) { CloseBarIfAny(); BarInWindow = false; return ms; }
-        bool want = barInWindow && ms[0].Shown && ms[0].Full;
-        var (bar, windows, inWindow) = LayoutFull(new Box(x, y, w, h), ms, side ?? "right", want);
-        Bar = bar;
-        BarInWindow = inWindow;
-        foreach (var (m, b) in windows)
-            try { m.Place(device, b.X, b.Y, b.W, b.H); } catch { }
+        var allowed = Monitors();
+        var own = PickFrom(allowed, device);
+        if (ms.Count == 0 || ms[0].Name != Name || own == null) { EndLead(); return new List<Member>(); }
+        side = side ?? "right";
+        var groups = Group(ms, own, allowed);
+        rows.Clear();
+        for (int i = 0; i < groups.Count; i++)
+        {
+            var (mon, on) = groups[i];
+            bool want = i == 0 && barInWindow && ms[0].Shown && ms[0].Full;
+            var (bar, windows, inWindow) = LayoutFull(mon.Bounds, on, side, want);
+            if (i == 0) { Bar = bar; BarInWindow = inWindow; }
+            foreach (var (m, b) in windows)
+                try { m.Place(mon.Device, b.X, b.Y, b.W, b.H); } catch { }
+            rows.Add((mon.Device, bar, on.ConvertAll(m => m.Name)));
+#if !LINUX
+            if (inWindow) CloseBar(mon.Device); else ShowBar(mon.Device, bar, on);
+#endif
+        }
+#if !LINUX
+        foreach (var d in new List<string>(barWins.Keys)) if (!rows.Exists(r => r.Device == d)) CloseBar(d);
+#endif
+        var o = own.Bounds;
         try
         {
-            AppDomain.CurrentDomain.SetData(ScreenKey, device + "|" + x + "|" + y + "|" + w + "|" + h + "|" + (inWindow ? 1 : 0) + "|" + DateTime.UtcNow.Ticks
-                + "|" + (side ?? "right"));
+            AppDomain.CurrentDomain.SetData(ScreenKey, own.Device + "|" + o.X + "|" + o.Y + "|" + o.W + "|" + o.H + "|" + (BarInWindow ? 1 : 0) + "|" + DateTime.UtcNow.Ticks
+                + "|" + side);
         }
         catch { }
-#if !LINUX
-        if (inWindow) CloseBar(); else ShowBar(bar, ms);
-#endif
-        return ms;
+        return groups[0].Members;
     }
 
     /// <summary>Every frame (game thread): clicks on the hub's own bar window and on the layout editor.</summary>
     public void Tick()
     {
 #if !LINUX
-        while (clicks.TryDequeue(out var c)) Click(c.X, c.Y, Bar);
+        if (!isPanel) HostPanels();
+        while (clicks.TryDequeue(out var c))
+        {
+            int row = rows.FindIndex(r => r.Bar.Contains(c.X, c.Y));
+            if (row >= 0) Click(c.X, c.Y, rows[row].Bar, rows[row].Names);
+        }
         while (edits.TryDequeue(out var e))
         {
             if (e.Name == null) ResetLayout();
+            else if (e.Next) MoveNext(e.Name);
             else if (e.Clear) ClearPart(e.Name);
             else SetPart(e.Name, e.Part);
         }
-        if (editWin != null)
+        if (editWins.Count > 0)
         {
-            if (editWin.Gone) { editWin = null; SetEditing(false); }
+            bool done = false;
+            foreach (var w in editWins.Values) done |= w.Gone;
+            if (done) EndEdit(); // Done on one monitor ends it on all
             else if (DateTime.UtcNow.Ticks >= nextEditFeed)
             {
                 nextEditFeed = DateTime.UtcNow.Ticks + TimeSpan.TicksPerSecond / 4;
@@ -508,14 +694,47 @@ internal sealed class SecondScreenHub
 #endif
     }
 
-    /// <summary>Stop leading: takes down the bar window this plugin kept (when the screen stops being shared, or its second screen goes off).</summary>
-    public void EndLead() => CloseBarIfAny();
-
-    private void CloseBarIfAny()
+    /// <summary>Stop leading: takes down the bar windows this plugin kept (when another leads, or its second screen goes off).</summary>
+    public void EndLead()
     {
+        rows.Clear();
+        BarInWindow = false;
 #if !LINUX
-        CloseBar();
+        CloseBars();
 #endif
+    }
+
+    /// <summary>
+    /// Moves a window to the next monitor: its "Monitor" setting (game thread). The leader's: the others on its monitor on
+    /// Auto would follow it, so they are kept where they are first. False when there is nowhere to go or it can't be moved.
+    /// </summary>
+    public bool MoveNext(string name)
+    {
+#if LINUX
+        return false;
+#else
+        var ms = Members();
+        var allowed = Monitors();
+        if (allowed.Count < 2 || ms.Count == 0) return false;
+        return MoveNext(name, ms, LeadersMonitor(ms[0], allowed, out _, out _), allowed);
+#endif
+    }
+
+    /// <summary>The same for these members and monitors.</summary>
+    public static bool MoveNext(string name, List<Member> ms, Mon leaders, List<Mon> allowed)
+    {
+        var groups = Group(ms, leaders, allowed);
+        int at = groups.FindIndex(g => g.Members.Exists(m => m.Name == name));
+        if (at < 0) return false;
+        string here = groups[at].Mon.Device;
+        var me = groups[at].Members.Find(m => m.Name == name);
+        if (me.Read<string>("Monitor", null) == null) return false; // it has no such setting
+        if (me == ms[0])
+            foreach (var m in groups[at].Members)
+                if (m != me && m.Read<string>("Monitor", null) != here) m.Write("Monitor", here);
+        if (!me.Write("Monitor", Next(allowed, here).Device)) return false;
+        if (me == ms[0]) try { AppDomain.CurrentDomain.SetData(ScreenKey, null); } catch { } // where it was no longer counts
+        return true;
     }
 
     // ------------------------------------------------------------------ the preview (version 3: every plugin's settings)
@@ -529,66 +748,78 @@ internal sealed class SecondScreenHub
     }
 #pragma warning restore CS0649
 
-    /// <summary>
-    /// The second screen as the leader lays it out, for a settings page: the monitor's width over height, the row of
-    /// buttons, the area below it and each shown window, all as fractions of the monitor. <paramref name="adjust"/> may
-    /// change the members first (a page showing its own window as on while its setting is still off). False when no
-    /// second screen is on (or on Linux).
-    /// </summary>
-    public bool Preview(out float monitorAspect, out PreviewBox bar, out PreviewBox area, out List<PreviewBox> boxes, Action<List<Member>> adjust = null)
+    /// <summary>One monitor in use, for a settings page: its width over height, the row of buttons, the area below it and each
+    /// shown window on it, all as fractions of the monitor (version 5).</summary>
+    public sealed class ScreenPreview
     {
-        monitorAspect = 16f / 9; bar = null; area = null; boxes = new List<PreviewBox>();
-#if LINUX
-        return false;
-#else
+        public Mon Mon; public float Aspect; public PreviewBox Bar, Area; public List<PreviewBox> Boxes = new List<PreviewBox>();
+        /// <summary>Everyone on this monitor, hidden ones too.</summary>
+        public List<Member> Members;
+        /// <summary>For a page's tabs: "Screen 2".</summary>
+        public string Title => "Screen " + Mon.Number;
+    }
+
+    /// <summary>
+    /// Every monitor in use as the leader lays it out, the leader's first; empty when no second screen is on (or on Linux).
+    /// <paramref name="adjust"/> may change the members first (a page showing its own window as on while its setting is
+    /// still off).
+    /// </summary>
+    public List<ScreenPreview> Previews(Action<List<Member>> adjust = null)
+    {
+        var l = new List<ScreenPreview>();
+#if !LINUX
         var all = All();
         adjust?.Invoke(all);
         var on = all.FindAll(m => m.Wanted);
-        if (on.Count == 0) return false;
-        bool shared = on.Count > 1;
-        if (shared) foreach (var m in on) m.Full = true; // on the shared screen every window fills its place
-        var leader = on[0];
-        if (!Monitor(leader, out var device, out var r, out bool inWindow, out string side)) return false;
-        monitorAspect = r.Width / (float)Math.Max(1, r.Height);
-        var screen = new Box(r.X, r.Y, r.Width, r.Height);
-        var (b, windows, _) = LayoutFull(screen, on, side, shared && inWindow && leader.Shown);
-        PreviewBox F(Box x, Member m) => new PreviewBox
+        if (on.Count == 0) return l;
+        if (on.Count > 1) foreach (var m in on) m.Full = true; // on the shared screen every window fills its place
+        var allowed = Monitors();
+        var own = LeadersMonitor(on[0], allowed, out bool inWindow, out string side);
+        foreach (var (mon, ms) in Group(on, own, allowed))
         {
-            Name = m?.Name, Member = m, X = (x.X - r.X) / (float)r.Width, Y = (x.Y - r.Y) / (float)r.Height, W = x.W / (float)r.Width, H = x.H / (float)r.Height,
-            Custom = m != null && GetPart(m.Name, out _),
-        };
-        area = F(Area(screen), null);
-        if (shared) bar = F(b, null);
-        foreach (var (m, x) in windows) boxes.Add(F(x, m));
-        return true;
+            var r = mon.Bounds;
+            var (b, windows, _) = LayoutFull(r, ms, side, l.Count == 0 && inWindow && on[0].Shown && on[0].Full);
+            PreviewBox F(Box x, Member m) => new PreviewBox
+            {
+                Name = m?.Name, Member = m, X = (x.X - r.X) / (float)r.W, Y = (x.Y - r.Y) / (float)r.H, W = x.W / (float)r.W, H = x.H / (float)r.H,
+                Custom = m != null && GetPart(m.Name, out _),
+            };
+            var p = new ScreenPreview { Mon = mon, Aspect = r.W / (float)Math.Max(1, r.H), Bar = F(b, null), Area = F(Area(r), null), Members = ms };
+            foreach (var (m, x) in windows) p.Boxes.Add(F(x, m));
+            l.Add(p);
+        }
 #endif
+        return l;
+    }
+
+    /// <summary>The leader's monitor only, as before version 5 (see <see cref="Previews"/>). False when no second screen is on.</summary>
+    public bool Preview(out float monitorAspect, out PreviewBox bar, out PreviewBox area, out List<PreviewBox> boxes, Action<List<Member>> adjust = null)
+    {
+        var l = Previews(adjust);
+        if (l.Count == 0) { monitorAspect = 16f / 9; bar = area = null; boxes = new List<PreviewBox>(); return false; }
+        monitorAspect = l[0].Aspect; bar = l[0].Bar; area = l[0].Area; boxes = l[0].Boxes;
+        return true;
     }
 
 #if !LINUX
-    /// <summary>The monitor the leader lays out: what it said last (fresh), else its Device, else the first other monitor.</summary>
-    private static bool Monitor(Member leader, out string device, out Rectangle bounds, out bool barInWindow, out string side)
+    /// <summary>The leader's monitor: the one it laid out last (fresh), else its setting, else where it says its window is, else
+    /// the first that may be used; null when there is none.</summary>
+    private static Mon LeadersMonitor(Member leader, List<Mon> allowed, out bool barInWindow, out string side)
     {
-        device = null; bounds = default; barInWindow = false; side = leader?.Read<string>("Side", null) ?? "right";
+        barInWindow = false; side = leader?.Read<string>("Side", null) ?? "right";
+        string last = null;
         try
         {
-            var all = Screen.AllScreens;
             var p = (AppDomain.CurrentDomain.GetData(ScreenKey) as string)?.Split('|');
             if (p != null && p.Length >= 7 && long.TryParse(p[6], out long t) && Math.Abs(DateTime.UtcNow.Ticks - t) < TimeSpan.TicksPerSecond * 3)
             {
-                foreach (var s in all) if (s.DeviceName == p[0]) { device = p[0]; bounds = s.Bounds; }
+                last = p[0];
                 barInWindow = p[5] == "1";
                 if (p.Length >= 8 && p[7].Length > 0) side = p[7];
-                if (device != null) return true;
             }
-            string want = leader?.Read<string>("Device", null);
-            foreach (var s in all) if (s.DeviceName == want) { device = want; bounds = s.Bounds; return true; }
-            Screen pick = null;
-            foreach (var s in all) if (!s.Primary) { pick = s; break; }
-            pick = pick ?? Screen.PrimaryScreen;
-            device = pick.DeviceName; bounds = pick.Bounds;
-            return true;
         }
-        catch { return false; }
+        catch { }
+        return PickFrom(allowed, last, leader?.Read<string>("Monitor", null), leader?.Read<string>("Device", null));
     }
 #endif
 
@@ -823,12 +1054,12 @@ internal sealed class SecondScreenHub
 #else
     // ------------------------------------------------------------------ the bar window (when the leader's window isn't up)
 
-    private BarWindow barWin;
+    private readonly Dictionary<string, BarWindow> barWins = new Dictionary<string, BarWindow>(); // by monitor
     private readonly ConcurrentQueue<Point> clicks = new ConcurrentQueue<Point>();
 
-    private void ShowBar(Box bar, List<Member> ms)
+    private void ShowBar(string device, Box bar, List<Member> ms)
     {
-        if (barWin == null || barWin.Gone)
+        if (!barWins.TryGetValue(device, out var barWin) || barWin.Gone)
         {
             var ready = new ManualResetEventSlim();
             BarWindow made = null;
@@ -840,17 +1071,22 @@ internal sealed class SecondScreenHub
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
             ready.Wait(2000);
-            barWin = made;
-            if (barWin == null) return;
+            if (made == null) return;
+            barWins[device] = barWin = made;
         }
         barWin.Show(bar, Buttons(new Box(0, 0, bar.W, bar.H), ms));
     }
 
-    private void CloseBar()
+    private void CloseBar(string device)
     {
-        var b = barWin;
-        barWin = null;
-        try { b?.Shut(); } catch { }
+        if (!barWins.TryGetValue(device, out var b)) return;
+        barWins.Remove(device);
+        try { b.Shut(); } catch { }
+    }
+
+    private void CloseBars()
+    {
+        foreach (var d in new List<string>(barWins.Keys)) CloseBar(d);
     }
 
     /// <summary>The thin bar of buttons across the top of the second screen, on its own thread.</summary>
@@ -1071,9 +1307,9 @@ internal sealed class SecondScreenHub
 
     // ------------------------------------------------------------------ editing on the second screen (version 3)
 
-    private EditWindow editWin;
+    private readonly Dictionary<string, EditWindow> editWins = new Dictionary<string, EditWindow>(); // by monitor
     private long nextEditFeed;
-    private struct EditOp { public string Name; public Part Part; public bool Clear; }
+    private struct EditOp { public string Name; public Part Part; public bool Clear, Next; }
     private readonly ConcurrentQueue<EditOp> edits = new ConcurrentQueue<EditOp>();
 
     private void SetEditing(bool on)
@@ -1087,42 +1323,27 @@ internal sealed class SecondScreenHub
     }
 
     /// <summary>This plugin's overlay is up.</summary>
-    public bool Editing => editWin != null && !editWin.Gone;
+    public bool Editing => editWins.Count > 0;
 
     /// <summary>
-    /// Puts the layout editor over the second screen (game thread): each shown window as a box to drag or size, Reset
-    /// and Done at the top. It takes no focus from the game. False when no second screen is on.
+    /// Puts the layout editor over every monitor in use (game thread): each shown window as a box to drag or size, Next
+    /// screen, Reset and Done at the top. It takes no focus from the game. False when no second screen is on.
     /// </summary>
     public bool StartEdit()
     {
         if (Editing) return true;
         if (EditingAny) return false; // another plugin's overlay is up
-        if (!Preview(out _, out _, out var area, out var boxes)) return false;
-        var all = Members();
-        if (all.Count == 0 || !Monitor(all[0], out _, out var bounds, out _, out _)) return false;
-        var ready = new ManualResetEventSlim();
-        EditWindow made = null;
-        var t = new Thread(() =>
-        {
-            try { made = new EditWindow(bounds, edits); ready.Set(); Application.Run(made); }
-            catch { ready.Set(); }
-        }) { IsBackground = true, Name = "Protogen second screen editor" };
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        ready.Wait(2000);
-        editWin = made;
-        if (editWin == null) return false;
         SetEditing(true);
-        editWin.Feed(bounds, area, EditorItems(area, boxes));
-        return true;
+        FeedEditor();
+        if (!Editing) SetEditing(false);
+        return Editing;
     }
 
     /// <summary>Takes this plugin's editor down.</summary>
     public void EndEdit()
     {
-        var w = editWin;
-        editWin = null;
-        try { w?.Shut(); } catch { }
+        foreach (var w in editWins.Values) try { w.Shut(); } catch { }
+        editWins.Clear();
         SetEditing(false);
     }
 
@@ -1133,12 +1354,40 @@ internal sealed class SecondScreenHub
         try { AppDomain.CurrentDomain.SetData(EditingKey, null); } catch { }
     }
 
+    /// <summary>An overlay on each monitor in use, with its windows as they are now; those no longer in use close.</summary>
     private void FeedEditor()
     {
-        if (!EditingAny) { EndEdit(); return; } // ended from another plugin's row
-        var all = Members();
-        if (all.Count == 0 || !Preview(out _, out _, out var area, out var boxes) || !Monitor(all[0], out _, out var bounds, out _, out _)) { EndEdit(); return; }
-        editWin.Feed(bounds, area, EditorItems(area, boxes));
+        var l = EditingAny ? Previews() : new List<ScreenPreview>(); // the flag gone: ended from another plugin's row
+        if (l.Count == 0) { EndEdit(); return; }
+        bool several = Monitors().Count > 1;
+        foreach (var d in new List<string>(editWins.Keys))
+            if (!l.Exists(p => p.Mon.Device == d)) { var old = editWins[d]; editWins.Remove(d); try { old.Shut(); } catch { } }
+        foreach (var p in l)
+        {
+            var r = new Rectangle(p.Mon.Bounds.X, p.Mon.Bounds.Y, p.Mon.Bounds.W, p.Mon.Bounds.H);
+            if (!editWins.TryGetValue(p.Mon.Device, out var w))
+            {
+                w = OpenEditor(r);
+                if (w == null) continue;
+                editWins[p.Mon.Device] = w;
+            }
+            w.Feed(r, p.Area, EditorItems(p.Area, p.Boxes), several);
+        }
+    }
+
+    private EditWindow OpenEditor(Rectangle bounds)
+    {
+        var ready = new ManualResetEventSlim();
+        EditWindow made = null;
+        var t = new Thread(() =>
+        {
+            try { made = new EditWindow(bounds, edits); made.Shown += (s, e) => ready.Set(); Application.Run(made); }
+            catch { made = null; ready.Set(); }
+        }) { IsBackground = true, Name = "Protogen second screen editor" };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        ready.Wait(2000);
+        return made;
     }
 
     /// <summary>
@@ -1152,7 +1401,8 @@ internal sealed class SecondScreenHub
         private volatile bool gone;
         private Rectangle bounds;
         private PreviewBox area;
-        private Rectangle resetBtn, doneBtn;
+        private Rectangle resetBtn, doneBtn, nextBtn; // nextBtn: only with several monitors to use
+        private bool several;
         private long keepUntil; // just let go: the game thread hasn't saved the box yet, so its older boxes are skipped
         public bool Gone => gone;
 
@@ -1193,7 +1443,7 @@ internal sealed class SecondScreenHub
         }
 
         /// <summary>Any thread: the monitor, the area below the bar and the windows (kept while one is being dragged).</summary>
-        public void Feed(Rectangle b, PreviewBox a, List<Editor.Item> items)
+        public void Feed(Rectangle b, PreviewBox a, List<Editor.Item> items, bool several)
         {
             try
             {
@@ -1201,6 +1451,7 @@ internal sealed class SecondScreenHub
                 {
                     if (b != bounds) { bounds = b; Bounds = b; }
                     area = a;
+                    this.several = several;
                     if (editor.Busy || DateTime.UtcNow.Ticks < keepUntil) return;
                     editor.Set(items);
                     Invalidate();
@@ -1248,6 +1499,11 @@ internal sealed class SecondScreenHub
         private bool Press(Point at, float handle)
         {
             if (doneBtn.Contains(at)) { Shut(); return false; }
+            if (nextBtn.Contains(at))
+            {
+                if (editor.Items.Exists(i => i.Name == editor.Picked)) { keepUntil = 0; edits.Enqueue(new EditOp { Name = editor.Picked, Next = true }); }
+                return false;
+            }
             if (resetBtn.Contains(at)) { keepUntil = 0; edits.Enqueue(new EditOp { Name = null }); return false; }
             ToArea(at, out float fx, out float fy);
             bool took = editor.Down(fx, fy, handle / Math.Max(1, AreaPx.Width), handle / Math.Max(1, AreaPx.Height));
@@ -1367,12 +1623,14 @@ internal sealed class SecondScreenHub
             int pad = Math.Max(3, barH / 8), bw = Math.Max(110, barH * 4);
             doneBtn = new Rectangle(ClientSize.Width - pad - bw, pad, bw, barH - 2 * pad);
             resetBtn = new Rectangle(doneBtn.X - pad - bw, pad, bw, barH - 2 * pad);
+            nextBtn = several ? new Rectangle(resetBtn.X - pad - bw, pad, bw, barH - 2 * pad) : Rectangle.Empty;
             DrawBarBack(g, new Rectangle(0, 0, ClientSize.Width, barH));
+            if (several) DrawKey(g, nextBtn, "NEXT SCREEN", editor.Items.Exists(i => i.Name == editor.Picked), Accent, null);
             DrawKey(g, resetBtn, "RESET LAYOUT", false, Accent, null);
             DrawKey(g, doneBtn, "DONE", true, Hot, null);
             using (var hint = new SolidBrush(Ink))
-                g.DrawString("Drag a window to move it, an edge or corner (or two fingers) to size it. Double-click or double-tap one: its automatic place.",
-                    small, hint, new RectangleF(pad * 3, 0, Math.Max(10, resetBtn.X - pad * 6), barH), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
+                g.DrawString("Drag a window to move it, an edge or corner (or two fingers) to size it. Double-click or double-tap one: its automatic place." + (several ? " Next screen: moves the picked one." : ""),
+                    small, hint, new RectangleF(pad * 3, 0, Math.Max(10, (several ? nextBtn : resetBtn).X - pad * 6), barH), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
             // the windows, the picked one on top
             foreach (var it in editor.Items) if (it.Name != editor.Picked) PaintBox(g, a, it, font, false);
             foreach (var it in editor.Items) if (it.Name == editor.Picked) PaintBox(g, a, it, font, true);
@@ -1388,6 +1646,320 @@ internal sealed class SecondScreenHub
             using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
                 g.DrawString(it.Name.ToUpperInvariant() + "\n" + (int)Math.Round(it.Box.W * 100) + "% x " + (int)Math.Round(it.Box.H * 100) + "%" + (it.Custom ? "" : " (automatic)"), font, tb, r, fmt);
             using (var hb = new SolidBrush(c)) g.FillRectangle(hb, r.Right - 12, r.Bottom - 12, 8, 8);
+        }
+    }
+
+    // ------------------------------------------------------------------ panels from any plugin (version 5)
+
+    /// <summary>
+    /// The panels any plugin may add, in one AppDomain list: object[] { string Name, Func&lt;bool&gt; Wanted,
+    /// Action&lt;Graphics, int, int&gt; Draw, Action&lt;int, int, int&gt; Input (or null), int FramesPerSecond }. All are called on the
+    /// game thread. Draw gets a cleared picture and its size. Input gets 0 down, 1 move, 2 up, and where in the picture.
+    /// SecondScreenPanel.cs is the one file such a plugin copies.
+    /// </summary>
+    public const string PanelsKey = "Protogen.SecondScreen.Panels.1";
+    /// <summary>Which copy hosts them: "name|ticks", said again while it runs.</summary>
+    private const string PanelHostKey = "Protogen.SecondScreen.Panels.Host";
+    /// <summary>The panels' order: after every plugin's own windows.</summary>
+    public const int PanelOrder = 100;
+
+    private readonly List<Panel> panels = new List<Panel>();
+    private long nextHost;
+    private bool hosting;
+
+    /// <summary>Every frame, from Tick: the first copy running hosts the panels; another takes over when it has stopped for two seconds.</summary>
+    private void HostPanels()
+    {
+        long now = DateTime.UtcNow.Ticks;
+        if (now >= nextHost)
+        {
+            nextHost = now + TimeSpan.TicksPerSecond / 4;
+            try
+            {
+                var p = (AppDomain.CurrentDomain.GetData(PanelHostKey) as string)?.Split('|');
+                hosting = p == null || p.Length < 2 || p[0] == Name || !long.TryParse(p[1], out long t) || Math.Abs(now - t) > TimeSpan.TicksPerSecond * 2;
+                if (hosting) AppDomain.CurrentDomain.SetData(PanelHostKey, Name + "|" + now);
+            }
+            catch { hosting = false; }
+            if (hosting) FindPanels(); else DropPanels();
+        }
+        foreach (var p in panels) try { p.Update(now); } catch { }
+    }
+
+    private void FindPanels()
+    {
+        object[][] copy = null;
+        try { if (AppDomain.CurrentDomain.GetData(PanelsKey) is List<object[]> l) lock (l) copy = l.ToArray(); } catch { }
+        copy = copy ?? new object[0][];
+        for (int i = panels.Count - 1; i >= 0; i--)
+            if (Array.IndexOf(copy, panels[i].Entry) < 0) { panels[i].Drop(); panels.RemoveAt(i); }
+        foreach (var e in copy)
+        {
+            if (panels.Exists(p => p.Entry == e) || e == null || e.Length < 3 || !(e[0] is string name) || !(e[1] is Func<bool> wanted) || !(e[2] is Action<Graphics, int, int> draw)) continue;
+            name = name.Replace('|', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim();
+            if (name.Length > 40) name = name.Substring(0, 40);
+            if (name.Length == 0 || All().Exists(m => m.Name == name && m.Order != PanelOrder)) continue; // a plugin's own window has the name (one left by a host that stopped is replaced)
+            panels.Add(new Panel(e, name, wanted, draw, e.Length > 3 ? e[3] as Action<int, int, int> : null, e.Length > 4 && e[4] is int fps ? fps : 4));
+        }
+    }
+
+    private void DropPanels()
+    {
+        foreach (var p in panels) p.Drop();
+        panels.Clear();
+    }
+
+    /// <summary>The panels' settings, Storage\Protogen\SecondScreenPanels.txt: name|on 0/1|share|monitor.</summary>
+    private static string PanelsPath => Path.Combine(Path.GetDirectoryName(LayoutPath), "SecondScreenPanels.txt");
+
+    private static List<string[]> ReadPanels()
+    {
+        var l = new List<string[]>();
+        try
+        {
+            if (File.Exists(PanelsPath))
+                foreach (var line in File.ReadAllLines(PanelsPath)) { var p = line.Split('|'); if (p.Length >= 4 && !line.StartsWith("#")) l.Add(p); }
+        }
+        catch { }
+        return l;
+    }
+
+    /// <summary>A panel hosted here: its window, its settings and its place among the members.</summary>
+    private sealed class Panel
+    {
+        public readonly object[] Entry;
+        private readonly string name;
+        private readonly Func<bool> wanted;
+        private readonly Action<Graphics, int, int> draw;
+        private readonly Action<int, int, int> input;
+        private readonly long every;
+        private readonly SecondScreenHub hub;
+        private volatile PanelWindow win;
+        private volatile int opens; // counts openings and closings: a window that comes up after its panel was closed closes itself
+        private volatile bool opening;
+        private Box place;
+        private bool on = true, hidden, placed;
+        private int share = 30, failed;
+        private string monitor = "";
+        private long nextPoll, nextDraw;
+
+        public Panel(object[] entry, string name, Func<bool> wanted, Action<Graphics, int, int> draw, Action<int, int, int> input, int fps)
+        {
+            Entry = entry; this.name = name; this.wanted = wanted; this.draw = draw; this.input = input;
+            every = TimeSpan.TicksPerSecond / Math.Max(1, Math.Min(20, fps));
+            var saved = ReadPanels().Find(p => p[0] == name);
+            if (saved != null) { on = saved[1] != "0"; if (int.TryParse(saved[2], out int s)) share = Math.Max(10, Math.Min(70, s)); monitor = saved[3]; }
+            hub = new SecondScreenHub(name, PanelOrder, Wanted, () => IsOpen, show => { hidden = !show; if (hidden) Close(); }, () => share,
+                (d, x, y, w, h) => { place = new Box(x, y, w, h); placed = true; win?.Stand(place); }, () => IsOpen, Get, Set) { isPanel = true };
+            hub.Load();
+        }
+
+        private bool IsOpen => win != null && !win.Gone;
+
+        private bool Wanted()
+        {
+            if (!on || !Available) return false;
+            try { return wanted(); } catch { return false; }
+        }
+
+        private object Get(string key)
+        {
+            switch (key)
+            {
+                case "On": return on;
+                case "Share": return share;
+                case "Monitor": return monitor;
+                case "Device": return Pick(monitor)?.Device ?? "";
+                default: return null;
+            }
+        }
+
+        private void Set(string key, object value)
+        {
+            if (key == "On" && value is bool b) { on = b; hidden = false; }
+            else if (key == "Share" && value is int s) share = Math.Max(10, Math.Min(70, s));
+            else if (key == "Monitor" && value is string d) monitor = d;
+            else return;
+            try
+            {
+                var l = ReadPanels();
+                l.RemoveAll(p => p[0] == name);
+                l.Add(new[] { name, on ? "1" : "0", share.ToString(CultureInfo.InvariantCulture), monitor });
+                Directory.CreateDirectory(Path.GetDirectoryName(PanelsPath));
+                File.WriteAllLines(PanelsPath, l.ConvertAll(p => string.Join("|", p)));
+            }
+            catch { }
+        }
+
+        /// <summary>Every frame (game thread).</summary>
+        public void Update(long now)
+        {
+            hub.Tick();
+            if (now >= nextPoll)
+            {
+                nextPoll = now + TimeSpan.TicksPerSecond / 2;
+                bool want = Wanted();
+                if (!want) { hidden = false; Close(); }
+                else if (win != null && win.Gone) { win = null; hidden = true; }
+                if (want && !hidden && win == null && !opening)
+                {
+                    var m = Pick(monitor);
+                    if (m != null) Open(placed && hub.Placed ? place : Area(m.Bounds));
+                }
+                if (want && hub.Leads()) hub.Lead(Pick(monitor)?.Device, 0, 0, 0, 0, "right", false);
+                else hub.EndLead();
+                if (IsOpen && placed) win.Stand(place);
+            }
+            if (!IsOpen) return;
+            win.KeepAlive(now);
+            while (win.Inputs.TryDequeue(out var i)) try { input?.Invoke(i.Kind, i.X, i.Y); } catch { }
+            if (now < nextDraw) return;
+            long took = DateTime.UtcNow.Ticks;
+            if (failed < 5)
+                try { if (win.Draw(draw)) failed = 0; }
+                catch (Exception e)
+                {
+                    failed++;
+                    string text = name + (failed < 5 ? ": " : " stopped drawing: ") + e.Message;
+                    try { win.Draw((g, w, h) => { using (var f = new Font("Segoe UI", 14, GraphicsUnit.Pixel)) using (var b = new SolidBrush(Hot)) g.DrawString(text, f, b, new RectangleF(8, 8, Math.Max(1, w - 16), Math.Max(1, h - 16))); }); } catch { }
+                }
+            took = DateTime.UtcNow.Ticks - took;
+            nextDraw = now + Math.Max(every, took * 20); // a slow one is drawn less often: 5 % of the game's time at most
+        }
+
+        /// <summary>The window is made and run on its own thread; the game doesn't wait for it.</summary>
+        private void Open(Box at)
+        {
+            opening = true;
+            int me = ++opens;
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    var w = new PanelWindow(name, at);
+                    w.Shown += (s, e) => { opening = false; if (me == opens) win = w; else w.Close(); };
+                    Application.Run(w);
+                }
+                catch { }
+                opening = false;
+            }) { IsBackground = true, Name = "Protogen second screen panel" };
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+        }
+
+        private void Close()
+        {
+            opens++;
+            win?.Shut();
+            win = null;
+        }
+
+        public void Drop()
+        {
+            Close();
+            hub.Unload();
+        }
+    }
+
+    /// <summary>A panel's window, on its own thread: shows the last picture drawn, in the second screen's frame.</summary>
+    private sealed class PanelWindow : Form
+    {
+        public struct In { public int Kind, X, Y; }
+        public readonly ConcurrentQueue<In> Inputs = new ConcurrentQueue<In>();
+        /// <summary>When the host last ran: a window whose host has stopped closes itself.</summary>
+        public void KeepAlive(long now) => Interlocked.Exchange(ref alive, now);
+        public bool Gone => gone;
+        private const int Edge = 8; // the frame's room round the picture
+        private readonly object gate = new object();
+        private Bitmap shown, spare;
+        private long alive = DateTime.UtcNow.Ticks;
+        private volatile bool gone, up;
+        private volatile int cw, ch;
+        private Box at;
+        private int finger = -1;
+        private readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 1000 };
+
+        public PanelWindow(string name, Box at)
+        {
+            this.at = at;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Back;
+            Text = name;
+            DoubleBuffered = true;
+            Bounds = new Rectangle(at.X, at.Y, at.W, at.H);
+            HandleCreated += (s, e) => TouchReady(this);
+            Shown += (s, e) => { cw = ClientSize.Width; ch = ClientSize.Height; up = true; if (gone) Close(); };
+            Resize += (s, e) => { cw = ClientSize.Width; ch = ClientSize.Height; Invalidate(); };
+            FormClosed += (s, e) => gone = true;
+            watch.Tick += (s, e) => { if (DateTime.UtcNow.Ticks - Interlocked.Read(ref alive) > TimeSpan.TicksPerSecond * 4) Close(); };
+            watch.Start();
+            FormClosed += (s, e) => watch.Dispose();
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000 /* WS_EX_NOACTIVATE */ | 0x00040000 /* WS_EX_APPWINDOW */; return cp; }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (PointerMessage(this, ref m, Touch)) return;
+            base.WndProc(ref m);
+        }
+
+        private void Touch(int id, TouchKind kind, Point p)
+        {
+            if (kind == TouchKind.Down) { if (finger >= 0) return; finger = id; }
+            else if (id != finger) return;
+            if (kind == TouchKind.Up || kind == TouchKind.Lost) finger = -1;
+            Add(kind == TouchKind.Down ? 0 : kind == TouchKind.Move ? 1 : 2, p);
+        }
+
+        private void Add(int kind, Point p) { if (Inputs.Count < 200) Inputs.Enqueue(new In { Kind = kind, X = p.X - Edge, Y = p.Y - Edge }); }
+
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) Add(0, e.Location); }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (e.Button == MouseButtons.Left) Add(1, e.Location); }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if (e.Button == MouseButtons.Left) Add(2, e.Location); }
+
+        /// <summary>Game thread: stand here (desktop pixels).</summary>
+        public void Stand(Box b)
+        {
+            if (!up || (b.X == at.X && b.Y == at.Y && b.W == at.W && b.H == at.H)) return;
+            at = b;
+            try { BeginInvoke(new Action(() => Bounds = new Rectangle(b.X, b.Y, b.W, b.H))); } catch { }
+        }
+
+        /// <summary>Game thread: the next picture; false while the window isn't ready.</summary>
+        public bool Draw(Action<Graphics, int, int> draw)
+        {
+            int w = cw - 2 * Edge, h = ch - 2 * Edge;
+            if (!up || gone || w < 16 || h < 16) return false;
+            if (spare == null || spare.Width != w || spare.Height != h) { spare?.Dispose(); spare = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); }
+            using (var g = Graphics.FromImage(spare))
+            {
+                g.Clear(Back);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                draw(g, w, h);
+            }
+            lock (gate) { var was = shown; shown = spare; spare = was; }
+            try { BeginInvoke(new Action(Invalidate)); } catch { }
+            return true;
+        }
+
+        public void Shut()
+        {
+            gone = true;
+            if (up) try { BeginInvoke(new Action(Close)); } catch { }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            lock (gate) if (shown != null) e.Graphics.DrawImageUnscaled(shown, Edge, Edge);
+            DrawFrame(e.Graphics, new Rectangle(0, 0, ClientSize.Width, ClientSize.Height));
         }
     }
 #endif

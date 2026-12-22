@@ -101,6 +101,9 @@ public sealed class HullSettings
     public bool SecondScreen;
     /// <summary>Which monitor the window fills: 0 = the last one it was on, else its number.</summary>
     public int SecondScreenMonitor;
+    /// <summary>The monitor picked for the window (its Windows DeviceName; "" = Auto), and one for each panel's own window
+    /// (version 5 of the shared second screen: several monitors). The number above is the older setting, turned into this once.</summary>
+    public string SecondScreenDevice = "", SecondScreenShipMonitor = "", SecondScreenLogMonitor = "", SecondScreenStatusMonitor = "";
     /// <summary>The monitor it was last on (its Windows device name).</summary>
     public string SecondScreenLast = "";
     /// <summary>How the window last was: "full" (filling its monitor), "window" (a normal window), or empty (never opened).</summary>
@@ -431,6 +434,10 @@ public static class HullSettingsStore
             case "SecondScreen": s.SecondScreen = Bool(v, s.SecondScreen); break;
             case "SecondScreenMonitor": s.SecondScreenMonitor = (int)Float(v, s.SecondScreenMonitor); break;
             case "SecondScreenLast": s.SecondScreenLast = v; break;
+            case "SecondScreenDevice": s.SecondScreenDevice = v; break;
+            case "SecondScreenShipMonitor": s.SecondScreenShipMonitor = v; break;
+            case "SecondScreenLogMonitor": s.SecondScreenLogMonitor = v; break;
+            case "SecondScreenStatusMonitor": s.SecondScreenStatusMonitor = v; break;
             case "SecondScreenMode": s.SecondScreenMode = v; break;
             case "SecondScreenWindow": s.SecondScreenWindow = v; break;
             case "SecondScreenShare": s.SecondScreenShare = v; break;
@@ -516,6 +523,10 @@ public static class HullSettingsStore
         W(sb, "SecondScreen", s.SecondScreen);
         W(sb, "SecondScreenMonitor", s.SecondScreenMonitor);
         W(sb, "SecondScreenLast", s.SecondScreenLast);
+        W(sb, "SecondScreenDevice", s.SecondScreenDevice);
+        W(sb, "SecondScreenShipMonitor", s.SecondScreenShipMonitor);
+        W(sb, "SecondScreenLogMonitor", s.SecondScreenLogMonitor);
+        W(sb, "SecondScreenStatusMonitor", s.SecondScreenStatusMonitor);
         W(sb, "SecondScreenMode", s.SecondScreenMode);
         W(sb, "SecondScreenWindow", s.SecondScreenWindow);
         W(sb, "SecondScreenShare", s.SecondScreenShare);
