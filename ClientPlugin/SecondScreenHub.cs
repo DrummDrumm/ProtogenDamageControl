@@ -61,6 +61,8 @@ namespace ProtogenHullView;
 /// Also version 5: panels from any plugin ("Protogen.SecondScreen.Panels.1", see SecondScreenPanel.cs): a name and a draw
 /// callback, no window of its own. One of the hub's copies hosts them (<see cref="Tick"/> does it all); they are members
 /// like the others.
+/// Version 6: a window without a box of its own keeps clear of those placed by hand (<see cref="AroundPlaced"/>), and the row
+/// and the editor go away by themselves a few seconds after their plugin stops being updated (the world was left).
 /// </summary>
 internal sealed class SecondScreenHub
 {
@@ -389,8 +391,12 @@ internal sealed class SecondScreenHub
         }
         else Split(area, rest, false, placed);
         // version 3: a window placed by hand stands in its box
+        var byHand = new bool[placed.Count];
         for (int i = 0; i < placed.Count; i++)
-            if (GetPart(placed[i].Item1.Name, out var p)) placed[i] = (placed[i].Item1, ToBox(area, p));
+            if (GetPart(placed[i].Item1.Name, out var p)) { placed[i] = (placed[i].Item1, ToBox(area, p)); byHand[i] = true; }
+        // version 6: the others keep clear of those
+        var boxes = AroundPlaced(area, placed.ConvertAll(x => x.Item2), byHand);
+        for (int i = 0; i < placed.Count; i++) placed[i] = (placed[i].Item1, boxes[i]);
         // the bar inside the leader's window (only when that window stands along the top): that window also takes the
         // bar's strip above it
         bool inLeader = false;
@@ -409,6 +415,81 @@ internal sealed class SecondScreenHub
             }
         }
         return (bar, placed, inLeader);
+    }
+
+    /// <summary>
+    /// The automatic boxes moved off the ones placed by hand (version 6). When none of them is covered, all stay as they are;
+    /// otherwise the automatic ones share the free space, the first the biggest piece. With no free space worth using they
+    /// stay as they were.
+    /// </summary>
+    public static List<Box> AroundPlaced(Box area, List<Box> boxes, bool[] byHand)
+    {
+        var res = new List<Box>(boxes);
+        var hand = new List<Box>();
+        var auto = new List<int>();
+        for (int i = 0; i < boxes.Count; i++) if (byHand[i]) hand.Add(boxes[i]); else auto.Add(i);
+        if (hand.Count == 0 || !auto.Exists(i => hand.Exists(h => Overlap(boxes[i], h)))) return res;
+        // the free space as separate pieces, the biggest first; slivers don't count
+        int minW = Math.Max(1, area.W / 10), minH = Math.Max(1, area.H / 10);
+        var taken = new List<Box>(hand);
+        var free = new List<Box>();
+        while (free.Count < auto.Count)
+        {
+            var b = BiggestFree(area, taken, minW, minH);
+            if (b.W <= 0) break;
+            free.Add(b);
+            taken.Add(b);
+        }
+        if (free.Count == 0) return res;
+        while (free.Count < auto.Count)
+        {
+            int k = 0;
+            for (int i = 1; i < free.Count; i++) if ((long)free[i].W * free[i].H > (long)free[k].W * free[k].H) k = i;
+            var b = free[k];
+            bool wide = b.W > b.H;
+            int half = (wide ? b.W : b.H) / 2;
+            free[k] = wide ? new Box(b.X, b.Y, half, b.H) : new Box(b.X, b.Y, b.W, half);
+            free.Insert(k + 1, wide ? new Box(b.X + half, b.Y, b.W - half, b.H) : new Box(b.X, b.Y + half, b.W, b.H - half));
+        }
+        // the first automatic window (the map, when it is one) gets the biggest; the rest go top to bottom, left to right
+        int big = 0;
+        for (int i = 1; i < free.Count; i++) if ((long)free[i].W * free[i].H > (long)free[big].W * free[big].H) big = i;
+        res[auto[0]] = free[big];
+        free.RemoveAt(big);
+        free.Sort((p, q) => p.Y != q.Y ? p.Y.CompareTo(q.Y) : p.X.CompareTo(q.X));
+        for (int i = 1; i < auto.Count; i++) res[auto[i]] = free[i - 1];
+        return res;
+    }
+
+    private static bool Overlap(Box a, Box b) => a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
+
+    /// <summary>The biggest box in the area that covers none of the taken ones, at least this wide and high; W 0 when there is none.</summary>
+    private static Box BiggestFree(Box area, List<Box> taken, int minW, int minH)
+    {
+        var xs = new List<int> { area.X, area.X + area.W };
+        var ys = new List<int> { area.Y, area.Y + area.H };
+        foreach (var t in taken)
+        {
+            foreach (int x in new[] { t.X, t.X + t.W }) if (x > area.X && x < area.X + area.W && !xs.Contains(x)) xs.Add(x);
+            foreach (int y in new[] { t.Y, t.Y + t.H }) if (y > area.Y && y < area.Y + area.H && !ys.Contains(y)) ys.Add(y);
+        }
+        xs.Sort(); ys.Sort();
+        Box best = default;
+        long size = 0;
+        for (int x0 = 0; x0 < xs.Count; x0++)
+            for (int x1 = x0 + 1; x1 < xs.Count; x1++)
+            {
+                if (xs[x1] - xs[x0] < minW) continue;
+                for (int y0 = 0; y0 < ys.Count; y0++)
+                    for (int y1 = y0 + 1; y1 < ys.Count; y1++)
+                    {
+                        var b = new Box(xs[x0], ys[y0], xs[x1] - xs[x0], ys[y1] - ys[y0]);
+                        if (b.H < minH || (long)b.W * b.H <= size || taken.Exists(t => Overlap(b, t))) continue;
+                        best = b;
+                        size = (long)b.W * b.H;
+                    }
+            }
+        return best;
     }
 
     private static void Split(Box b, List<Member> ms, bool across, List<(Member, Box)> into)
@@ -472,7 +553,9 @@ internal sealed class SecondScreenHub
     /// <summary>A monitor: Number as in "Screen 2" (its place in Windows' list), its bounds in desktop pixels.</summary>
     public sealed class Mon
     {
+#pragma warning disable CS0649 // never filled on Linux
         public string Device; public int Number; public Box Bounds; public bool Primary;
+#pragma warning restore CS0649
     }
 
     /// <summary>Those the second screen may use: all but the game's, Windows' main one last.</summary>
@@ -746,7 +829,6 @@ internal sealed class SecondScreenHub
         public string Name; public Member Member; public float X, Y, W, H; public bool Custom;
         public bool Contains(float x, float y) => x >= X && y >= Y && x <= X + W && y <= Y + H;
     }
-#pragma warning restore CS0649
 
     /// <summary>One monitor in use, for a settings page: its width over height, the row of buttons, the area below it and each
     /// shown window on it, all as fractions of the monitor (version 5).</summary>
@@ -758,6 +840,7 @@ internal sealed class SecondScreenHub
         /// <summary>For a page's tabs: "Screen 2".</summary>
         public string Title => "Screen " + Mon.Number;
     }
+#pragma warning restore CS0649
 
     /// <summary>
     /// Every monitor in use as the leader lays it out, the leader's first; empty when no second screen is on (or on Linux).
@@ -1089,17 +1172,29 @@ internal sealed class SecondScreenHub
         foreach (var d in new List<string>(barWins.Keys)) CloseBar(d);
     }
 
+    /// <summary>Closes a window of the hub's by itself when its plugin hasn't updated it for four seconds: it isn't being
+    /// updated any more (the world was left), so nobody else would (version 6; the window's own thread).</summary>
+    private static void CloseWhenLeft(Form f, Func<long> fed)
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = 500 };
+        timer.Tick += (s, e) => { if (DateTime.UtcNow.Ticks - fed() > 4 * TimeSpan.TicksPerSecond) { timer.Stop(); f.Close(); } };
+        f.FormClosed += (s, e) => timer.Dispose();
+        timer.Start();
+    }
+
     /// <summary>The thin bar of buttons across the top of the second screen, on its own thread.</summary>
     private sealed class BarWindow : Form
     {
         private readonly ConcurrentQueue<Point> clicks;
         private volatile List<Button> buttons = new List<Button>();
         private volatile bool gone;
+        private long fed = DateTime.UtcNow.Ticks; // the last Show
         public bool Gone => gone;
 
         public BarWindow(ConcurrentQueue<Point> clicks)
         {
             this.clicks = clicks;
+            CloseWhenLeft(this, () => Interlocked.Read(ref fed));
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
@@ -1128,6 +1223,7 @@ internal sealed class SecondScreenHub
         public void Show(Box bar, List<Button> list)
         {
             buttons = list;
+            Interlocked.Exchange(ref fed, DateTime.UtcNow.Ticks);
             try
             {
                 BeginInvoke(new Action(() =>
@@ -1399,6 +1495,7 @@ internal sealed class SecondScreenHub
         private readonly ConcurrentQueue<EditOp> edits;
         private readonly Editor editor = new Editor();
         private volatile bool gone;
+        private long fed = DateTime.UtcNow.Ticks; // the last Feed
         private Rectangle bounds;
         private PreviewBox area;
         private Rectangle resetBtn, doneBtn, nextBtn; // nextBtn: only with several monitors to use
@@ -1408,6 +1505,7 @@ internal sealed class SecondScreenHub
 
         public EditWindow(Rectangle bounds, ConcurrentQueue<EditOp> edits)
         {
+            CloseWhenLeft(this, () => Interlocked.Read(ref fed));
             this.edits = edits;
             this.bounds = bounds;
             editor.Commit = (n, p) => edits.Enqueue(new EditOp { Name = n, Part = p });
@@ -1445,6 +1543,7 @@ internal sealed class SecondScreenHub
         /// <summary>Any thread: the monitor, the area below the bar and the windows (kept while one is being dragged).</summary>
         public void Feed(Rectangle b, PreviewBox a, List<Editor.Item> items, bool several)
         {
+            Interlocked.Exchange(ref fed, DateTime.UtcNow.Ticks);
             try
             {
                 BeginInvoke(new Action(() =>
