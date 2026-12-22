@@ -85,7 +85,8 @@ internal static class SecondScreen
                     hubDevice = d; hubRect = new Rectangle(x, y, w, h);
                     if (IsOpen && win.Full) win.Place(LeaveGuest(d, hubRect));
                 },
-                () => IsOpen && win.Full);
+                () => IsOpen && win.Full,
+                HubGet, HubSet);
             hub.Load();
         }
         catch (Exception e) { Plugin.Log.Write("second screen hub failed: " + e.Message); hub = null; }
@@ -102,6 +103,64 @@ internal static class SecondScreen
     {
         if (on) { hidden = false; closedHere = false; if (HullConfig.Current.SecondScreen && MySession.Static != null) Open(); }
         else { hidden = true; if (win != null) Close(); }
+    }
+
+    /// <summary>
+    /// The hub's settings keys (version 2), for another plugin's settings page (Virtual Displays' second-screen tab):
+    /// On, Share, Fill, Monitor and Device (read only). Anything else: null.
+    /// </summary>
+    private static object HubGet(string key)
+    {
+        var s = HullConfig.Current;
+        switch (key)
+        {
+            case "On": return s.SecondScreen;
+            case "Share": return s.SecondScreenSharePercent;
+            case "Fill":
+                if (IsOpen) return win.Full;
+                return s.SecondScreenMode == "full" || (s.SecondScreenMode != "window" && !PickScreen(s, Screen.AllScreens).Primary);
+            case "Monitor":
+            {
+                var all = Screen.AllScreens;
+                return s.SecondScreenMonitor >= 1 && s.SecondScreenMonitor <= all.Length ? all[s.SecondScreenMonitor - 1].DeviceName : "";
+            }
+            case "Device": return IsOpen ? win.Display : PickScreen(s, Screen.AllScreens).DeviceName;
+            default: return null;
+        }
+    }
+
+    /// <summary>Game thread: changes a setting from the hub, saved as the settings page does and applied now.</summary>
+    private static void HubSet(string key, object value)
+    {
+        switch (key)
+        {
+            case "On":
+                if (value is bool on && on != HullConfig.Current.SecondScreen) Set(on);
+                break;
+            case "Share":
+                int pct = Convert.ToInt32(value);
+                HullConfig.Change(s => s.SecondScreenSharePercent = pct); // clamped to 10-70 by Normalize
+                nextPoll = 0; nextLead = 0; // placed again now
+                break;
+            case "Fill":
+                if (!(value is bool fill)) break;
+                HullConfig.Keep(s => s.SecondScreenMode = fill ? "full" : "window");
+                // with one monitor it stays a normal window (filling it would cover the game); the mode is kept for later
+                bool can = !fill || Screen.AllScreens.Length > 1;
+                modeForced = fill && !can;
+                if (IsOpen && can) win.SetFull(fill); // the next poll (half a second) sees it and places it
+                nextLead = 0;
+                break;
+            case "Monitor":
+                string dev = value as string ?? "";
+                var all = Screen.AllScreens;
+                int index = 0;
+                for (int i = 0; i < all.Length; i++) if (all[i].DeviceName == dev) index = i + 1;
+                HullConfig.Change(s => { s.SecondScreenMonitor = index; s.SecondScreenLast = ""; });
+                // opened again on that monitor (the next frame), as the /hull screen monitor command does
+                if (win != null) { Close(); closedHere = false; }
+                break;
+        }
     }
 
     private static bool HubShared => hub != null && hub.Shared;
@@ -164,8 +223,8 @@ internal static class SecondScreen
         {
             var s = HullConfig.Current;
             var all = Screen.AllScreens;
-            // on the shared screen: the monitor the leader placed it on
-            var scr = hub != null && hub.Placed ? Find(all, hubDevice) : null;
+            // on the shared screen: the monitor another leader placed it on (leading itself, its own pick)
+            var scr = hub != null && hub.Placed && !hub.Leads() ? Find(all, hubDevice) : null;
             scr ??= PickScreen(s, all);
             ScreenWindow.Log = Plugin.Log.Throttled;
             // as it was last: filling the monitor or a normal window (the first time: a window on the main monitor, filling any other).

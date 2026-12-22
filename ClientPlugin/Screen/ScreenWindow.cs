@@ -146,6 +146,22 @@ internal sealed class ScreenWindow : Form
         Fill(!full);
     }
 
+    /// <summary>Game thread: fill its monitor or become a normal window, as a double-click does.</summary>
+    public void SetFull(bool on)
+    {
+        try
+        {
+            if (!IsHandleCreated || gone) return;
+            BeginInvoke(new Action(() =>
+            {
+                if (on == full) return;
+                if (!full) place = Screen.FromRectangle(Bounds).Bounds;
+                Fill(on);
+            }));
+        }
+        catch { }
+    }
+
     /// <summary>Game thread: where it stands while it has no border. Nothing moves while it is a normal window.</summary>
     public void Place(Rectangle r)
     {

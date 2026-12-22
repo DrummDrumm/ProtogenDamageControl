@@ -23,6 +23,12 @@ namespace ProtogenHullView;
 /// wanted beside others (0: the rest, the map; others 10-70). Place gets the monitor's DeviceName and a rectangle in
 /// desktop pixels (Screen.Bounds coordinates); it comes every half second. Full: the window is borderless and fills the
 /// place it's given (a normal window the player moves is left out of the layout, but keeps its button).
+/// Optional, after those (version 2): Func&lt;string, object&gt; Get and Action&lt;string, object&gt; Set, so another member's
+/// settings page can show and change this one's second-screen settings. Keys (a member answers null to one it doesn't have,
+/// and ignores a Set it doesn't take): "On" (bool: the saved second-screen setting), "Share" (int 10-70), "Fill" (bool:
+/// borderless, filling its place), "Monitor" (string: the monitor's DeviceName picked, "" for automatic), "Device" (string,
+/// read only: the monitor its window is on now, or the one it would open on), "Side" (string: where the map puts the others,
+/// the map's own: left, right, top, bottom). Set comes on the game thread only, and saves like the member's own settings do.
 /// Rules for members: SetShown(false) hides the window without switching the second screen off (not saved, so the bar
 /// can bring it back and the next world opens it again); SetShown and Place come on the game thread only; ignore Place
 /// while not Full; while placed by the hub (<see cref="Placed"/>) stop writing the older pairwise notes.
@@ -31,7 +37,7 @@ internal sealed class SecondScreenHub
 {
     public const string Key = "Protogen.SecondScreen.Hub.1";
     /// <summary>The plugins' order: the lowest one present leads.</summary>
-    public const int MapOrder = 0, DamageControlOrder = 10, DockingOrder = 20;
+    public const int MapOrder = 0, DamageControlOrder = 10, DockingOrder = 20, VirtualDisplaysOrder = 30;
 
     private readonly object[] entry;
     private List<object[]> list;
@@ -41,7 +47,7 @@ internal sealed class SecondScreenHub
     public string Name { get; }
 
     public SecondScreenHub(string name, int order, Func<bool> wanted, Func<bool> shown, Action<bool> setShown, Func<int> share,
-        Action<string, int, int, int, int> place, Func<bool> full)
+        Action<string, int, int, int, int> place, Func<bool> full, Func<string, object> get = null, Action<string, object> set = null)
     {
         Name = name;
         // the place is wrapped: a rectangle that hasn't changed isn't passed on (no flicker), and the time is kept
@@ -53,7 +59,8 @@ internal sealed class SecondScreenHub
             lastPlace = key;
             place(d, x, y, w, h);
         };
-        entry = new object[] { name, order, wanted, shown, setShown, share, placed, full };
+        entry = get == null && set == null ? new object[] { name, order, wanted, shown, setShown, share, placed, full }
+            : new object[] { name, order, wanted, shown, setShown, share, placed, full, get, set };
     }
 
     /// <summary>Joins the list (from the plugin's Init; works before a world loads).</summary>
@@ -94,10 +101,30 @@ internal sealed class SecondScreenHub
     {
         public string Name; public int Order; public bool Wanted, Shown, Full; public int Share;
         public Action<bool> SetShown; public Action<string, int, int, int, int> Place;
+        /// <summary>Version 2's settings (null from an older member): see the class notes for the keys.</summary>
+        public Func<string, object> Get; public Action<string, object> Set;
+
+        /// <summary>A setting, or d when the member doesn't have it (or is older).</summary>
+        public T Read<T>(string key, T d)
+        {
+            try { return Get?.Invoke(key) is T v ? v : d; } catch { return d; }
+        }
+
+        /// <summary>Changes a setting (game thread); false when the member can't (older, or it failed).</summary>
+        public bool Write(string key, object value)
+        {
+            if (Set == null) return false;
+            try { Set(key, value); return true; } catch { return false; }
+        }
     }
 
     /// <summary>Everyone whose second screen is on, leader first. Entries that fail to answer are left out.</summary>
-    public List<Member> Members()
+    public List<Member> Members() => Read(false);
+
+    /// <summary>Every member, its second screen on or off (Wanted), in the leader's order: for a settings page.</summary>
+    public List<Member> All() => Read(true);
+
+    private List<Member> Read(bool every)
     {
         var all = new List<Member>();
         if (list == null) return all;
@@ -110,8 +137,10 @@ internal sealed class SecondScreenHub
                 if (e.Length < 8 || !(e[0] is string n) || !(e[1] is int o) || !(e[2] is Func<bool> wanted) || !(e[3] is Func<bool> shown)
                     || !(e[4] is Action<bool> set) || !(e[5] is Func<int> share) || !(e[6] is Action<string, int, int, int, int> place)
                     || !(e[7] is Func<bool> full)) continue;
-                if (!wanted()) continue;
-                all.Add(new Member { Name = n, Order = o, Wanted = true, Shown = shown(), Full = full(), Share = share(), SetShown = set, Place = place });
+                bool w = wanted();
+                if (!w && !every) continue;
+                all.Add(new Member { Name = n, Order = o, Wanted = w, Shown = shown(), Full = full(), Share = share(), SetShown = set, Place = place,
+                    Get = e.Length > 8 ? e[8] as Func<string, object> : null, Set = e.Length > 9 ? e[9] as Action<string, object> : null });
             }
             catch { }
         }
