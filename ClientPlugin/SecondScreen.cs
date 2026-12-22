@@ -300,7 +300,7 @@ internal static class SecondScreen
     public static void Reset()
     {
         Close(); closedHere = false; hidden = false; hubDevice = null;
-        foreach (var p in pieces) { p.Close(); p.Hidden = false; }
+        foreach (var p in pieces) p.Stop();
         try { hub?.EndEdit(); } catch { }
     }
 
@@ -331,7 +331,7 @@ internal static class SecondScreen
         hub?.Tick(); // clicks on the hub's bar, when this plugin keeps it
         double now = HullMonitor.Now;
         if (now >= nextLead) { nextLead = now + 0.5; CountMonitors(); try { Lead(s); } catch (Exception e) { Plugin.Log.Throttled("second screen hub failed: " + e.Message); } }
-        if (!s.SecondScreen) { closedHere = false; hidden = false; if (win != null) Close(); foreach (var p in pieces) { p.Close(); p.Hidden = false; } return; }
+        if (!s.SecondScreen) { closedHere = false; hidden = false; if (win != null) Close(); foreach (var p in pieces) p.Stop(); return; }
         try { UpdatePieces(s, now); } catch (Exception e) { Plugin.Log.Throttled("second screen panels failed: " + e.Message); }
         // one monitor (or one unplugged in play): the windows close, the setting stays; they open once a second one is there
         if (!TwoMonitors) { if (win != null) Close(); closedHere = false; return; }
@@ -517,7 +517,7 @@ internal static class SecondScreen
             var s = HullConfig.Current;
             switch (key)
             {
-                case "On": return Switch(s) && s.SecondScreenSplit;
+                case "On": return s.SecondScreen && Switch(s) && s.SecondScreenSplit; // (off with Damage Control's: switching it on brings both)
                 case "Monitor": return Monitor(s);
                 case "Device": return IsOpen ? Win.Display : Device ?? SecondScreenHub.Pick(Monitor(s), s.SecondScreenDevice, s.SecondScreenLast)?.Device ?? "";
                 case "Share": case "Fill": return HubGet(key);
@@ -561,6 +561,10 @@ internal static class SecondScreen
         }
 
         public void Leave() { try { hub?.Unload(); } catch { } hub = null; Close(); }
+
+        /// <summary>The second screen is off or the world is closing: not wanted either, or the hub would count this window as the
+        /// one that leads, and nobody would lay the screens out.</summary>
+        public void Stop() { Wanted = false; Hidden = false; Close(); }
 
         public void Close()
         {
