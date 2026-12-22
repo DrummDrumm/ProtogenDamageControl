@@ -195,7 +195,13 @@ internal static class SecondScreen
         // not leading (another plugin leads, or one monitor): take down any bar this plugin kept
         if (!TwoMonitors || !hub.Leads()) { hub.EndLead(); return; }
         var all = Screen.AllScreens;
-        var scr = (IsOpen ? Find(all, win.Display) : null) ?? PickScreen(s, all);
+        // the monitor from the setting, not the one the window is on (a normal window dragged onto the main monitor
+        // would put the button row over the game): the picked one; on Auto the last one if it isn't the main one,
+        // else the first that isn't
+        Screen scr = s.SecondScreenMonitor >= 1 && s.SecondScreenMonitor <= all.Length ? all[s.SecondScreenMonitor - 1] : null;
+        if (scr == null) { var last = Find(all, s.SecondScreenLast); if (last != null && !last.Primary) scr = last; }
+        if (scr == null) foreach (var a in all) if (!a.Primary) { scr = a; break; }
+        if (scr == null) { hub.EndLead(); return; }
         var b = scr.Bounds;
         hub.Lead(scr.DeviceName, b.X, b.Y, b.Width, b.Height, s.SecondScreenShare, false);
     }
