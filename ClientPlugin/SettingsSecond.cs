@@ -26,6 +26,9 @@ internal sealed partial class SettingsScreen
     private const float LayoutPreviewH = 0.2f;
     /// <summary>Which monitor in use the preview shows (version 5: one preview for each), 0 = the leader's.</summary>
     private int layoutScreen;
+    private static int pluginsPage; // of PLUGINS ON IT
+    /// <summary>From the window's bottom edge up to the middle of the last row above its buttons.</summary>
+    private const float ListClear = 0.125f;
 
     /// <summary>The shared second screen's part of the tab, in a column from x down; returns where it ends.</summary>
     private float SharedScreenControls(float x, float top)
@@ -66,7 +69,12 @@ internal sealed partial class SettingsScreen
         Section("PLUGINS ON IT");
         var all = hub?.All() ?? new List<SecondScreenHub.Member>();
         if (all.Count == 0) Note("No Protogen plugin with a second screen is loaded.");
-        foreach (var m in all)
+        // down to the buttons along the bottom of the window, and no further: a list longer than that is cut into pages
+        int rows = Math.Max(2, (int)Math.Floor((H / 2 - ListClear - y) / RowH) + 1);
+        int per = all.Count <= rows ? Math.Max(1, all.Count) : rows - 1; // one row is kept for the page buttons
+        int pages = Math.Max(1, (all.Count + per - 1) / per);
+        int at = pluginsPage = Math.Max(0, Math.Min(pages - 1, pluginsPage));
+        foreach (var m in all.GetRange(at * per, Math.Min(per, all.Count - at * per)))
         {
             var mm = m;
             bool on = mm.Read("On", mm.Wanted);
@@ -78,6 +86,10 @@ internal sealed partial class SettingsScreen
                 on ? "Turn off" : "Turn on", "Switches " + mm.Name + "'s second screen on or off (saved in its own settings).",
                 () => { if (!mm.Write("On", !on)) note = "Switch " + mm.Name + " in its own settings (update it for this)."; });
         }
+        if (pages > 1)
+            PluginRow("Page " + (at + 1) + " of " + pages, all.Count + " second-screen windows.",
+                at > 0 ? "Previous" : null, "The windows before these.", () => pluginsPage = at - 1,
+                at < pages - 1 ? "Next" : null, "More windows.", () => pluginsPage = at + 1);
         EndColumn();
         return y;
     }
