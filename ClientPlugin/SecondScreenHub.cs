@@ -214,6 +214,13 @@ internal sealed class SecondScreenHub
             var b = placed[0].Item2;
             if (b.Y == area.Y) placed[0] = (placed[0].Item1, new Box(b.X, screen.Y, b.W, b.H + barH));
             bar = new Box(b.X, screen.Y, b.W, barH);
+            // the bar is only as wide as the leader's window: the windows beside it along the top take the strip above them
+            // too, so no desktop shows there
+            for (int i = 1; i < placed.Count; i++)
+            {
+                var o = placed[i].Item2;
+                if (o.Y == area.Y) placed[i] = (placed[i].Item1, new Box(o.X, screen.Y, o.W, o.H + barH));
+            }
         }
         return (bar, placed);
     }
