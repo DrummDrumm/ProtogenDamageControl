@@ -55,7 +55,8 @@ internal sealed partial class SettingsScreen
             var mm = m;
             bool on = mm.Read("On", mm.Wanted);
             string state = !on ? "off" : !mm.Wanted ? "on" : mm.Shown ? "shown" : "hidden";
-            PluginRow(Short(mm.Name, 14) + ": " + state, mm.Name + "'s second-screen window.",
+            // the name alone (the buttons say the rest): with the state too it ran under the buttons
+            PluginRow(Short(mm.Name, 17), mm.Name + "'s second-screen window: " + state + ".",
                 mm.Wanted ? (mm.Shown ? "Hide" : "Show") : null, "Shows or hides its window for now (not saved: the next world opens it again).",
                 () => { try { mm.SetShown(!mm.Shown); } catch { } },
                 on ? "Turn off" : "Turn on", "Switches " + mm.Name + "'s second screen on or off (saved in its own settings).",

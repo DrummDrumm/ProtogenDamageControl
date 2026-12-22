@@ -118,6 +118,9 @@ public sealed class HullSettings
     public string SecondScreenLayout = "hud", SecondScreenBoard = "hud";
     public static readonly string[] ScreenLayouts = { "hud", "two", "one", "compact", "ship", "log" };
     public static readonly string[] ScreenBoards = { "hud", "off", "panel", "own" };
+    /// <summary>Which panels the second screen shows (the ship's picture, the damage log, the status board's own strip),
+    /// and whether each shown panel gets a window of its own there (placed apart on the shared second screen).</summary>
+    public bool SecondScreenShip = true, SecondScreenLog = true, SecondScreenStatus = true, SecondScreenSplit;
     /// <summary>True when the second screen shows the same panels as the HUD.</summary>
     public bool ScreenAsHud => SecondScreenLayout == "hud" && SecondScreenBoard == "hud";
     /// <summary>The layout on the second screen: 0 two panels, 1 one panel, 2 compact, 3 ship only, 4 log only.</summary>
@@ -435,6 +438,10 @@ public static class HullSettingsStore
             case "SecondScreenHud": s.SecondScreenHud = Bool(v, s.SecondScreenHud); break;
             case "SecondScreenLayout": s.SecondScreenLayout = v; break;
             case "SecondScreenBoard": s.SecondScreenBoard = v; break;
+            case "SecondScreenShip": s.SecondScreenShip = Bool(v, s.SecondScreenShip); break;
+            case "SecondScreenLog": s.SecondScreenLog = Bool(v, s.SecondScreenLog); break;
+            case "SecondScreenStatus": s.SecondScreenStatus = Bool(v, s.SecondScreenStatus); break;
+            case "SecondScreenSplit": s.SecondScreenSplit = Bool(v, s.SecondScreenSplit); break;
             case "ClassFootnote": s.ClassFootnote = Bool(v, s.ClassFootnote); break;
             case "HullBar": s.HullBar = Bool(v, s.HullBar); break;
             case "Labels": s.Labels = Bool(v, s.Labels); break;
@@ -516,6 +523,10 @@ public static class HullSettingsStore
         W(sb, "SecondScreenHud", s.SecondScreenHud);
         W(sb, "SecondScreenLayout", s.SecondScreenLayout);
         W(sb, "SecondScreenBoard", s.SecondScreenBoard);
+        W(sb, "SecondScreenShip", s.SecondScreenShip);
+        W(sb, "SecondScreenLog", s.SecondScreenLog);
+        W(sb, "SecondScreenStatus", s.SecondScreenStatus);
+        W(sb, "SecondScreenSplit", s.SecondScreenSplit);
         W(sb, "ClassFootnote", s.ClassFootnote);
         W(sb, "HullBar", s.HullBar);
         W(sb, "Labels", s.Labels);

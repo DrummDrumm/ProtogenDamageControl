@@ -98,6 +98,7 @@ internal static class SecondScreen
                 () => IsOpen && win.Full,
                 HubGet, HubSet);
             hub.Load();
+            foreach (var p in pieces) p.Join();
         }
         catch (Exception e) { Plugin.Log.Write("second screen hub failed: " + e.Message); hub = null; }
     }
@@ -106,6 +107,7 @@ internal static class SecondScreen
     {
         try { hub?.Unload(); } catch { }
         hub = null;
+        foreach (var p in pieces) try { p.Leave(); } catch { }
     }
 
     /// <summary>The hub's button (game thread): show or hide the window without switching the setting.</summary>
@@ -286,7 +288,12 @@ internal static class SecondScreen
     }
 
     /// <summary>The world is closing: the window goes, the setting stays (it opens again with the next world).</summary>
-    public static void Reset() { Close(); closedHere = false; hidden = false; hubDevice = null; try { hub?.EndEdit(); } catch { } }
+    public static void Reset()
+    {
+        Close(); closedHere = false; hidden = false; hubDevice = null;
+        foreach (var p in pieces) { p.Close(); p.Hidden = false; }
+        try { hub?.EndEdit(); } catch { }
+    }
 
     private static void Note(string text)
     {
@@ -315,7 +322,8 @@ internal static class SecondScreen
         hub?.Tick(); // clicks on the hub's bar, when this plugin keeps it
         double now = HullMonitor.Now;
         if (now >= nextLead) { nextLead = now + 0.5; try { Lead(s); } catch (Exception e) { Plugin.Log.Throttled("second screen hub failed: " + e.Message); } }
-        if (!s.SecondScreen) { closedHere = false; hidden = false; if (win != null) Close(); return; }
+        if (!s.SecondScreen) { closedHere = false; hidden = false; if (win != null) Close(); foreach (var p in pieces) { p.Close(); p.Hidden = false; } return; }
+        try { UpdatePieces(s, now); } catch (Exception e) { Plugin.Log.Throttled("second screen panels failed: " + e.Message); }
         if (hidden && !HubShared) hidden = false; // no other screen left, so no button to bring it back: it comes back now
         if (win == null)
         {
@@ -421,8 +429,16 @@ internal static class SecondScreen
 
     private static void Record(HullSettings s, double now)
     {
-        int w = win.ClientW, h = win.ClientH;
         string message = Gather(s, out var panels);
+        // each panel in a window of its own: this window keeps the first, the others go to theirs (Piece)
+        if (panels != null && s.SecondScreenSplit && panels.Count > 1) panels = panels.GetRange(0, 1);
+        RecordTo(win, ref lastKey, ref lastFrame, s, now, message, panels);
+    }
+
+    /// <summary>Records what a window shows, when it changed (the main window, or a panel's own).</summary>
+    private static void RecordTo(ScreenWindow win, ref string lastKey, ref double lastFrame, HullSettings s, double now, string message, List<HudPanel> panels)
+    {
+        int w = win.ClientW, h = win.ClientH;
         string k = w + "x" + h + "|" + KeyOf(panels, message);
         if (k == lastKey) return;
         var list = win.TakeFree();
@@ -439,6 +455,101 @@ internal static class SecondScreen
         catch (Exception e) { Plugin.Log.Throttled("second screen draw failed: " + e); }
         win.Publish(list);
     }
+
+    // ------------------------------------------------------------------ each panel in a window of its own
+
+    /// <summary>
+    /// "Each in its own window" (2nd Screen tab): the main window keeps the first panel shown, and each other one gets a
+    /// window of its own, its own button in the second screen's row and its own box in the shared layout. These windows
+    /// always fill the place the shared screen's leader gives them (with Damage Control's panels apart the screen is
+    /// shared, so there is always a leader: the map, or this plugin).
+    /// </summary>
+    private sealed class Piece
+    {
+        public readonly string Key, Name;
+        private readonly int order;
+        public ScreenWindow Win;
+        public bool Hidden, Wanted;
+        public string Device, LastKey;
+        public Rectangle Rect;
+        public double LastFrame, NextPoll;
+        private SecondScreenHub hub;
+
+        public Piece(string key, string name, int order) { Key = key; Name = name; this.order = order; }
+
+        public bool IsOpen => Win != null && !Win.Gone;
+
+        public void Join()
+        {
+            hub = new SecondScreenHub(Name, order, () => Wanted, () => IsOpen, on => { Hidden = !on; if (!on) Close(); },
+                () => HullConfig.Current.SecondScreenSharePercent,
+                (d, x, y, w, h) =>
+                {
+                    Device = d; Rect = new Rectangle(x, y, w, h);
+                    if (IsOpen) { if (!Win.Full) Win.SetFull(true); Win.Place(Rect); }
+                },
+                () => IsOpen && Win.Full);
+            hub.Load();
+        }
+
+        public void Leave() { try { hub?.Unload(); } catch { } hub = null; Close(); }
+
+        public void Close()
+        {
+            Win?.CloseSoon();
+            Win = null;
+            LastKey = null;
+        }
+
+        public void Update(HullSettings s, double now, List<HudPanel> panels)
+        {
+            hub?.Tick();
+            if (!Wanted) { Close(); Hidden = false; return; }
+            if (Win != null && Win.Gone) { Win = null; Hidden = true; return; } // its own close button: hidden, its button brings it back
+            if (Hidden) return;
+            if (Win == null)
+            {
+                var all = Screen.AllScreens;
+                var scr = (hub != null && hub.Placed ? Find(all, Device) : null) ?? PickScreen(s, all);
+                Win = ScreenWindow.Start(hub != null && hub.Placed ? Rect : scr.Bounds, all.Length > 1, "");
+                if (Win == null) { Hidden = true; Plugin.Log.Write("second screen: the " + Name + " window didn't start"); return; }
+                LastKey = null; LastFrame = 0; NextPoll = 0;
+                hub?.Replaced();
+                measurer ??= new GdiPainter();
+                return;
+            }
+            if (now >= NextPoll)
+            {
+                NextPoll = now + 0.5;
+                if (!Win.Full && Screen.AllScreens.Length > 1) Win.SetFull(true);
+                if (hub != null && hub.Placed && Device != null) Win.Place(Rect);
+            }
+            if (now - LastFrame < FrameTime) return;
+            var mine = panels.FindAll(p => p.Key == Key);
+            RecordTo(Win, ref LastKey, ref LastFrame, s, now, mine.Count == 0 ? "Damage Control: nothing to show here." : null, mine.Count == 0 ? null : mine);
+        }
+    }
+
+    /// <summary>The panels that can have windows of their own (the first one shown stays in the main window).</summary>
+    private static readonly Piece[] pieces =
+    {
+        new Piece(HullSettings.ViewKey, "DC: Ship", SecondScreenHub.DamageControlOrder + 1),
+        new Piece(HullSettings.LogKey, "DC: Damage log", SecondScreenHub.DamageControlOrder + 2),
+        new Piece(HullSettings.StatusKey, "DC: Status board", SecondScreenHub.DamageControlOrder + 3),
+    };
+
+    private static void UpdatePieces(HullSettings s, double now)
+    {
+        List<HudPanel> panels = null;
+        if (s.SecondScreenSplit && MySession.Static != null) Gather(s, out panels);
+        panels ??= new List<HudPanel>();
+        foreach (var p in pieces)
+        {
+            // wanted: split, its panel shown on the second screen now, and not the main window's (the first)
+            p.Wanted = s.SecondScreenSplit && panels.Count > 1 && panels[0].Key != p.Key && panels.Exists(x => x.Key == p.Key);
+            p.Update(s, now, panels);
+        }
+    }
 #endif
 
     /// <summary>What there is to show: the panels, or (with none) the line to show instead.</summary>
@@ -451,6 +562,10 @@ internal static class SecondScreen
         if (grid == null) return "Sit in a cockpit, seat or remote control to see your ship.";
         panels = HullMonitor.ScreenFeed(grid)?.Panels ?? new List<HudPanel>();
         if (panels.Count == 0) { panels = null; return "Damage Control: reading the ship..."; }
+        // the 2nd Screen tab's switches: the ship's picture, the damage log, the status board's own strip
+        panels = panels.FindAll(p => !(p.Key == HullSettings.ViewKey && !s.SecondScreenShip) && !(p.Key == HullSettings.LogKey && !s.SecondScreenLog)
+            && !(p.Key == HullSettings.StatusKey && !s.SecondScreenStatus));
+        if (panels.Count == 0) { panels = null; return "Every Damage Control panel is switched off for the second screen (2nd Screen tab)."; }
         return null;
     }
 

@@ -394,6 +394,15 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
             "Same as the HUD: follows Status board on the Settings tab. Off: none. In the panel: under the picture. Own strip: a strip of its own. Ship only has no board.",
             ScreenBoards, Math.Max(0, Array.IndexOf(HullSettings.ScreenBoards, s.SecondScreenBoard)),
             i => { Set(x => x.SecondScreenBoard = HullSettings.ScreenBoards[i]); remake = true; });
+        Check("Ship picture", "Show the ship's picture on the second screen. In One panel and Compact the picture's panel holds the damage list too, so this switches that whole panel.",
+            s.SecondScreenShip, v => { Set(x => x.SecondScreenShip = v); SecondScreen.Relayout(); remake = true; });
+        Check("Damage log", "Show the damage log panel on the second screen (in Two panels and Log only).",
+            s.SecondScreenLog, v => { Set(x => x.SecondScreenLog = v); SecondScreen.Relayout(); remake = true; });
+        Check("Status board strip", "Show the status board on the second screen when it has a strip of its own (Status board: Own strip).",
+            s.SecondScreenStatus, v => { Set(x => x.SecondScreenStatus = v); SecondScreen.Relayout(); remake = true; });
+        Check("Each in its own window", "Give each panel shown on the second screen a window of its own: each gets its own button in the second screen's row " +
+            "and its own box in the shared layout, to place and size apart (drag them in the preview on the right, or Edit on 2nd screen).",
+            s.SecondScreenSplit, v => { Set(x => x.SecondScreenSplit = v); SecondScreen.Relayout(); remake = true; });
 
         Section("SHARE WITH THE SYSTEM MAP");
         Combo("Share the screen", "Share the monitor with the SDX2 System Map's own second-screen window: the map leaves a strip free along one side and the panels stand in it. " +
@@ -608,6 +617,13 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
             HullRenderer.Pattern = s.PanelBackground; HullRenderer.PatternStrength = s.PanelBackgroundStrength; HullRenderer.InfoPattern = s.InfoBackground; HullRenderer.InfoPatternStrength = s.InfoBackgroundStrength;
             int lay = scr ? s.ScreenLayout : LayoutOf(s);
             list = HullTracker.Example().Feed(HullConfig.Theme, lay == 1 || lay == 2, lay == 2, s.DamageLines, s.LogLines, scr ? s.ScreenBoard : s.StatusBoard, lay == 3, lay == 4, s.BoardDetail).Panels;
+        }
+        if (scr)
+        {
+            // the 2nd Screen tab's switches for each panel
+            var c = HullConfig.Current;
+            list = list.FindAll(p => !(p.Key == HullSettings.ViewKey && !c.SecondScreenShip) && !(p.Key == HullSettings.LogKey && !c.SecondScreenLog)
+                && !(p.Key == HullSettings.StatusKey && !c.SecondScreenStatus));
         }
         return list;
     }
