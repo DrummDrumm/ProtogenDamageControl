@@ -7,6 +7,8 @@ using System.Text;
 using System.Threading;
 #if !LINUX
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 #endif
 
@@ -43,6 +45,12 @@ namespace ProtogenHullView;
 /// while not Full; while placed by the hub (<see cref="Placed"/>) stop writing the older pairwise notes. Version 3: while
 /// the screen is shared (<see cref="Shared"/>) a shown window always fills its place (Full true; the Fill setting is for a
 /// window on its own), and Tick is called every frame, as it runs the bar's and the overlay's clicks.
+/// Version 4: touch and one look. Windows turns a touch into mouse input unless the window takes the pointer messages: that
+/// moves the game's own mouse (it steers the ship), and the game keeps the cursor on its monitor, so the touch jumps. Every
+/// window on the second screen passes its messages to <see cref="PointerMessage"/> and calls <see cref="TouchReady"/> once
+/// its handle exists. Two fingers on a window in the editor size it (<see cref="Editor.PinchDown"/>). Every window draws
+/// <see cref="DrawFrame"/> last, for the same border. Another optional key: "Auto" (bool: the window comes up by itself when
+/// it has something to show, and is hidden until then; its button says so).
 /// </summary>
 internal sealed class SecondScreenHub
 {
@@ -300,7 +308,7 @@ internal sealed class SecondScreenHub
     }
 
     /// <summary>A button in the row: the plugin it shows or hides, lit while its window is up; or (Edit) the layout editor's.</summary>
-    public struct Button { public string Name; public bool Shown; public Box Box; public bool Edit; }
+    public struct Button { public string Name; public bool Shown; public Box Box; public bool Edit; /* hidden until it comes up by itself (version 4) */ public bool Waiting; }
 
     /// <summary>The monitor's area below the bar.</summary>
     public static Box Area(Box screen)
@@ -411,7 +419,7 @@ internal sealed class SecondScreenHub
         if (n == 0) return l;
         int pad = Math.Max(3, bar.H / 8), w = Math.Max(20, Math.Min(260, (bar.W - pad) / (n + 1) - pad));
         for (int i = 0; i < n; i++)
-            l.Add(new Button { Name = members[i].Name, Shown = members[i].Shown, Box = new Box(bar.X + pad + i * (w + pad), bar.Y + pad, w, bar.H - 2 * pad) });
+            l.Add(new Button { Name = members[i].Name, Shown = members[i].Shown, Waiting = !members[i].Shown && members[i].Read("Auto", false), Box = new Box(bar.X + pad + i * (w + pad), bar.Y + pad, w, bar.H - 2 * pad) });
         int ew = Math.Min(w, Math.Max(90, bar.H * 4));
         l.Add(new Button { Name = "Edit layout", Edit = true, Shown = EditingAny, Box = new Box(bar.X + bar.W - pad - ew, bar.Y + pad, ew, bar.H - 2 * pad) });
         return l;
@@ -512,12 +520,14 @@ internal sealed class SecondScreenHub
 
     // ------------------------------------------------------------------ the preview (version 3: every plugin's settings)
 
+#pragma warning disable CS0649 // never filled on Linux
     /// <summary>A window on the monitor for a settings preview: fractions of the whole monitor; Custom when placed by hand.</summary>
     public sealed class PreviewBox
     {
         public string Name; public Member Member; public float X, Y, W, H; public bool Custom;
         public bool Contains(float x, float y) => x >= X && y >= Y && x <= X + W && y <= Y + H;
     }
+#pragma warning restore CS0649
 
     /// <summary>
     /// The second screen as the leader lays it out, for a settings page: the monitor's width over height, the row of
@@ -599,7 +609,8 @@ internal sealed class SecondScreenHub
         /// <summary>The box picked last (and being dragged while <see cref="Busy"/>).</summary>
         public string Picked;
         public bool Busy => edges != 0;
-        private int edges; // 1 left, 2 right, 4 top, 8 bottom; 15 moving
+        private int edges; // 1 left, 2 right, 4 top, 8 bottom; 15 moving; 16 two fingers
+        private const int Pinching = 16;
         private float downX, downY;
         private Part start;
 
@@ -644,7 +655,7 @@ internal sealed class SecondScreenHub
         /// <summary>The mouse moved to x, y with the button held; true when a box changed.</summary>
         public bool Move(float x, float y)
         {
-            if (edges == 0) return false;
+            if (edges == 0 || edges == Pinching) return false;
             var item = Find(Picked);
             if (item == null) { edges = 0; return false; }
             float dx = x - downX, dy = y - downY;
@@ -666,6 +677,42 @@ internal sealed class SecondScreenHub
                 b = new Part(l, t, r - l, btm - t);
             }
             b = Clamp(b);
+            if (b.X == item.Box.X && b.Y == item.Box.Y && b.W == item.Box.W && b.H == item.Box.H) return false;
+            item.Box = b;
+            item.Custom = true;
+            return true;
+        }
+
+        private float pinchX, pinchY, spreadX, spreadY;
+
+        /// <summary>
+        /// Two fingers are down (fractions of the area): they size the box the first one took, or the one under either of
+        /// them. False when neither is on a box. Then <see cref="Pinch"/> as they move, and <see cref="Up"/>.
+        /// </summary>
+        public bool PinchDown(float ax, float ay, float bx, float by)
+        {
+            Item item = Busy ? Find(Picked) : null;
+            if (item == null && EdgesAt(ax, ay, 0, 0, out item) == 0 && EdgesAt(bx, by, 0, 0, out item) == 0) return false;
+            Picked = item.Name;
+            edges = Pinching; start = item.Box;
+            pinchX = (ax + bx) / 2; pinchY = (ay + by) / 2;
+            spreadX = Math.Abs(ax - bx); spreadY = Math.Abs(ay - by);
+            return true;
+        }
+
+        /// <summary>The two fingers moved: the box follows them, its width and height each by how far they spread that way.</summary>
+        public bool Pinch(float ax, float ay, float bx, float by)
+        {
+            if (edges != Pinching) return false;
+            var item = Find(Picked);
+            if (item == null) { edges = 0; return false; }
+            float w = Math.Max(MinPart, Math.Min(1, start.W + Math.Abs(ax - bx) - spreadX));
+            float h = Math.Max(MinPart, Math.Min(1, start.H + Math.Abs(ay - by) - spreadY));
+            float x = start.X + start.W / 2 + (ax + bx) / 2 - pinchX - w / 2, y = start.Y + start.H / 2 + (ay + by) / 2 - pinchY - h / 2;
+            x = Math.Max(0, Math.Min(1 - w, x)); y = Math.Max(0, Math.Min(1 - h, y));
+            float l = Snap1(x, true, item), t = Snap1(y, false, item);
+            float right = Math.Min(1, Math.Max(l + MinPart, Snap1(x + w, true, item))), bottom = Math.Min(1, Math.Max(t + MinPart, Snap1(y + h, false, item)));
+            var b = Clamp(new Part(l, t, right - l, bottom - t));
             if (b.X == item.Box.X && b.Y == item.Box.Y && b.W == item.Box.W && b.H == item.Box.H) return false;
             item.Box = b;
             item.Custom = true;
@@ -825,9 +872,21 @@ internal sealed class SecondScreenHub
             DoubleBuffered = true;
             Bounds = new Rectangle(-10000, -10000, 10, 10);
             FormClosed += (s, e) => gone = true;
+            HandleCreated += (s, e) => TouchReady(this);
         }
 
         protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000; /* WS_EX_NOACTIVATE */ return cp; }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (PointerMessage(this, ref m, (id, k, at) => { if (k == TouchKind.Down) clicks.Enqueue(new Point(Left + at.X, Top + at.Y)); })) return;
+            base.WndProc(ref m);
+        }
 
         /// <summary>Any thread: stand at bar (desktop pixels) with these buttons (bar-relative).</summary>
         public void Show(Box bar, List<Button> list)
@@ -862,38 +921,153 @@ internal sealed class SecondScreenHub
             var g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            DrawBarBack(g, new Rectangle(0, 0, ClientSize.Width, ClientSize.Height));
             foreach (var b in buttons) DrawButton(g, b);
-        }
-
-        /// <summary>One button: lit (cyan, "shown") while that plugin's window is up, dim otherwise; the editor's in amber.</summary>
-        internal static void DrawButton(Graphics g, Button b)
-        {
-            var r = new Rectangle(b.Box.X, b.Box.Y, b.Box.W, b.Box.H);
-            Color fillC, edgeC, textC;
-            if (b.Edit)
-            {
-                fillC = b.Shown ? Color.FromArgb(92, 66, 20) : Color.FromArgb(40, 34, 24);
-                edgeC = b.Shown ? Color.FromArgb(255, 191, 90) : Color.FromArgb(150, 120, 70);
-                textC = b.Shown ? Color.FromArgb(255, 235, 200) : Color.FromArgb(220, 190, 140);
-            }
-            else
-            {
-                fillC = b.Shown ? Color.FromArgb(28, 70, 92) : Color.FromArgb(30, 34, 40);
-                edgeC = b.Shown ? Color.FromArgb(110, 210, 255) : Color.FromArgb(90, 96, 104);
-                textC = b.Shown ? Color.FromArgb(225, 245, 255) : Color.FromArgb(150, 156, 164);
-            }
-            using (var fill = new SolidBrush(fillC)) g.FillRectangle(fill, r);
-            using (var edge = new Pen(edgeC, 1.5f)) g.DrawRectangle(edge, r);
-            using var f = new Font("Segoe UI", Math.Max(8, r.Height * 0.42f), FontStyle.Bold, GraphicsUnit.Pixel);
-            using var tb = new SolidBrush(textC);
-            var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-            string text = b.Edit ? (b.Shown ? "Done editing" : "Edit layout") : (b.Shown ? "\u25CF " : "\u25CB ") + b.Name;
-            g.DrawString(text, f, tb, r, fmt);
         }
     }
 
-    /// <summary>For a leader that draws the row in its own window: one button, in that window's pixels.</summary>
-    public static void DrawButton(Graphics g, Button b) => BarWindow.DrawButton(g, b);
+    // ------------------------------------------------------------------ one look (version 4): the frame, the row, the buttons
+
+    /// <summary>The second screen's colours: behind everything, a thin line, the accent, what is picked, and text.</summary>
+    public static readonly Color Back = Color.FromArgb(6, 10, 16), Line = Color.FromArgb(38, 84, 108), Accent = Color.FromArgb(92, 214, 255),
+        Hot = Color.FromArgb(255, 191, 90), Ink = Color.FromArgb(222, 240, 250), Dim = Color.FromArgb(120, 142, 158);
+
+    /// <summary>A box with its top-left and bottom-right corners cut.</summary>
+    public static GraphicsPath CutBox(RectangleF r, float cut)
+    {
+        cut = Math.Max(0.5f, Math.Min(cut, Math.Min(r.Width, r.Height) / 3));
+        var p = new GraphicsPath();
+        p.AddPolygon(new[]
+        {
+            new PointF(r.X + cut, r.Y), new PointF(r.Right, r.Y), new PointF(r.Right, r.Bottom - cut),
+            new PointF(r.Right - cut, r.Bottom), new PointF(r.X, r.Bottom), new PointF(r.X, r.Y + cut),
+        });
+        return p;
+    }
+
+    /// <summary>
+    /// The border every window on the second screen draws last, over its own picture (its pixels; below the row of buttons
+    /// when it draws that): a dark margin, a thin line with two cut corners, and bright brackets at the corners.
+    /// </summary>
+    public static void DrawFrame(Graphics g, Rectangle r) => DrawFrame(g, r, Accent, Line, 4);
+
+    /// <summary>The same border in other colours; margin: how far in from the edge the line stands (what is outside it is dark).</summary>
+    public static void DrawFrame(Graphics g, Rectangle r, Color accent, Color line, int margin)
+    {
+        if (r.Width < 24 || r.Height < 24) return;
+        var st = g.Save();
+        try
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var b = new RectangleF(r.X + margin + 0.5f, r.Y + margin + 0.5f, r.Width - 2 * margin - 1, r.Height - 2 * margin - 1);
+            float cut = Math.Max(6, Math.Min(16, Math.Min(b.Width, b.Height) / 16)), arm = Math.Max(10, Math.Min(46, Math.Min(b.Width, b.Height) / 7));
+            using (var path = CutBox(b, cut))
+            {
+                if (margin > 0)
+                    using (var outside = new GraphicsPath(FillMode.Alternate))
+                    using (var back = new SolidBrush(Back))
+                    {
+                        outside.AddRectangle(r);
+                        outside.AddPath(path, false);
+                        g.FillPath(back, outside);
+                    }
+                using (var pen = new Pen(line, 1)) g.DrawPath(pen, path);
+            }
+            using (var glow = new Pen(Color.FromArgb(46, accent), 5))
+            using (var pen = new Pen(accent, 2))
+            {
+                foreach (var p in new[] { glow, pen })
+                {
+                    g.DrawLines(p, new[] { new PointF(b.X, b.Y + cut + arm), new PointF(b.X, b.Y + cut), new PointF(b.X + cut, b.Y), new PointF(b.X + cut + arm, b.Y) });
+                    g.DrawLines(p, new[] { new PointF(b.Right, b.Bottom - cut - arm), new PointF(b.Right, b.Bottom - cut), new PointF(b.Right - cut, b.Bottom), new PointF(b.Right - cut - arm, b.Bottom) });
+                }
+                float small = arm / 2;
+                g.DrawLines(pen, new[] { new PointF(b.Right - small, b.Y), new PointF(b.Right, b.Y), new PointF(b.Right, b.Y + small) });
+                g.DrawLines(pen, new[] { new PointF(b.X, b.Bottom - small), new PointF(b.X, b.Bottom), new PointF(b.X + small, b.Bottom) });
+            }
+        }
+        finally { g.Restore(st); }
+    }
+
+    /// <summary>Behind the row of buttons.</summary>
+    public static void DrawBarBack(Graphics g, Rectangle r)
+    {
+        using (var back = new SolidBrush(Back)) g.FillRectangle(back, r);
+        using (var pen = new Pen(Line, 1)) g.DrawLine(pen, r.X, r.Bottom - 1, r.Right, r.Bottom - 1);
+    }
+
+    /// <summary>One button of the row, in the window's pixels: lit while that plugin's window is up; the editor's in amber.</summary>
+    public static void DrawButton(Graphics g, Button b)
+        => DrawKey(g, new Rectangle(b.Box.X, b.Box.Y, b.Box.W, b.Box.H), b.Edit ? (b.Shown ? "DONE" : "EDIT LAYOUT") : b.Name.ToUpperInvariant() + (b.Waiting ? "  \u00B7 AUTO" : ""),
+            b.Shown, b.Edit ? Hot : Accent, b.Edit ? (Color?)null : b.Shown ? Accent : b.Waiting ? Hot : Color.FromArgb(70, 84, 96));
+
+    /// <summary>A key with cut corners: lit or not, in this colour, with a light at its left when given one.</summary>
+    private static void DrawKey(Graphics g, Rectangle r, string text, bool lit, Color c, Color? light)
+    {
+        if (r.Width < 8 || r.Height < 8) return;
+        var st = g.Save();
+        try
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = CutBox(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), r.Height * 0.28f))
+            using (var fill = new SolidBrush(lit ? Color.FromArgb(46, c) : Color.FromArgb(14, 20, 28)))
+            using (var edge = new Pen(lit ? c : Color.FromArgb(110, c), 1))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(edge, path);
+            }
+            float at = r.X + r.Height * 0.35f;
+            if (light != null)
+            {
+                float h = r.Height * 0.4f, w = Math.Max(3, r.Height * 0.12f);
+                using (var lamp = new SolidBrush(light.Value)) g.FillRectangle(lamp, at, r.Y + (r.Height - h) / 2, w, h);
+                at += w;
+            }
+            using var f = new Font("Segoe UI", Math.Max(8, r.Height * 0.38f), FontStyle.Bold, GraphicsUnit.Pixel);
+            using var tb = new SolidBrush(lit ? Ink : Dim);
+            using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+            g.DrawString(text, f, tb, new RectangleF(at, r.Y, Math.Max(1, r.Right - r.Height * 0.2f - at), r.Height), fmt);
+        }
+        finally { g.Restore(st); }
+    }
+
+    // ------------------------------------------------------------------ touch (version 4: every window on the second screen)
+
+    public enum TouchKind : byte { Down, Move, Up, Lost }
+
+    [DllImport("user32.dll")] private static extern bool GetPointerType(uint pointerId, out int pointerType);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetProp(IntPtr hWnd, string lpString, IntPtr hData);
+    [DllImport("user32.dll")] private static extern IntPtr GetMessageExtraInfo();
+
+    /// <summary>Once the window's handle exists: no press-and-hold ring, flicks or tap marks from Windows' touch service.</summary>
+    public static void TouchReady(Form w)
+    {
+        try { SetProp(w.Handle, "MicrosoftTabletPenServiceProperty", (IntPtr)0x00010019); } catch { }
+    }
+
+    /// <summary>
+    /// First thing in a window's WndProc; true: handled, don't pass it on. Fingers and pens go to <paramref name="touch"/>
+    /// (pointer id, what it did, where in the window; null: they are only kept from the game), so Windows makes no mouse
+    /// input out of them, and a click or touch never takes the focus from the game. A real mouse comes as before.
+    /// </summary>
+    public static bool PointerMessage(Form w, ref Message m, Action<int, TouchKind, Point> touch)
+    {
+        switch (m.Msg)
+        {
+            case 0x0021: m.Result = (IntPtr)3; return true; // WM_MOUSEACTIVATE: MA_NOACTIVATE
+            case 0x024B: m.Result = (IntPtr)3; return true; // WM_POINTERACTIVATE: PA_NOACTIVATE
+            case 0x0245: case 0x0246: case 0x0247: case 0x024C: // WM_POINTERUPDATE, DOWN, UP, CAPTURECHANGED
+                int id = (int)((long)m.WParam & 0xFFFF);
+                if (!GetPointerType((uint)id, out int type) || (type != 2 && type != 3)) return false; // PT_TOUCH, PT_PEN
+                long lp = (long)m.LParam;
+                var kind = m.Msg == 0x0246 ? TouchKind.Down : m.Msg == 0x0245 ? TouchKind.Move : m.Msg == 0x0247 ? TouchKind.Up : TouchKind.Lost;
+                try { touch?.Invoke(id, kind, m.Msg == 0x024C ? Point.Empty : w.PointToClient(new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF)))); } catch { }
+                m.Result = IntPtr.Zero;
+                return true;
+        }
+        // mouse messages Windows still made out of a touch
+        return m.Msg >= 0x0200 && m.Msg <= 0x020E && ((long)GetMessageExtraInfo() & 0xFFFFFF00L) == 0xFF515700L;
+    }
 
     // ------------------------------------------------------------------ editing on the second screen (version 3)
 
@@ -979,6 +1153,7 @@ internal sealed class SecondScreenHub
         private Rectangle bounds;
         private PreviewBox area;
         private Rectangle resetBtn, doneBtn;
+        private long keepUntil; // just let go: the game thread hasn't saved the box yet, so its older boxes are skipped
         public bool Gone => gone;
 
         public EditWindow(Rectangle bounds, ConcurrentQueue<EditOp> edits)
@@ -996,9 +1171,16 @@ internal sealed class SecondScreenHub
             DoubleBuffered = true;
             Bounds = bounds;
             FormClosed += (s, e) => gone = true;
+            HandleCreated += (s, e) => TouchReady(this);
         }
 
         protected override bool ShowWithoutActivation => true;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (PointerMessage(this, ref m, Touch)) return;
+            base.WndProc(ref m);
+        }
 
         protected override CreateParams CreateParams
         {
@@ -1019,6 +1201,7 @@ internal sealed class SecondScreenHub
                 {
                     if (b != bounds) { bounds = b; Bounds = b; }
                     area = a;
+                    if (editor.Busy || DateTime.UtcNow.Ticks < keepUntil) return;
                     editor.Set(items);
                     Invalidate();
                 }));
@@ -1045,22 +1228,112 @@ internal sealed class SecondScreenHub
         private float HandleX => 10f / Math.Max(1, AreaPx.Width);
         private float HandleY => 10f / Math.Max(1, AreaPx.Height);
 
+        /// <summary>The picked box in the window's pixels, with room for its edge: only that is painted again as it moves.</summary>
+        private Rectangle PickedPx()
+        {
+            var it = editor.Items.Find(i => i.Name == editor.Picked);
+            if (it == null) return Rectangle.Empty;
+            var a = AreaPx;
+            var r = Rectangle.Ceiling(new RectangleF(a.X + it.Box.X * a.Width, a.Y + it.Box.Y * a.Height, it.Box.W * a.Width, it.Box.H * a.Height));
+            r.Inflate(8, 8);
+            return r;
+        }
+
+        private void Changed(Rectangle was)
+        {
+            Invalidate(was);
+            Invalidate(PickedPx());
+        }
+
+        private bool Press(Point at, float handle)
+        {
+            if (doneBtn.Contains(at)) { Shut(); return false; }
+            if (resetBtn.Contains(at)) { keepUntil = 0; edits.Enqueue(new EditOp { Name = null }); return false; }
+            ToArea(at, out float fx, out float fy);
+            bool took = editor.Down(fx, fy, handle / Math.Max(1, AreaPx.Width), handle / Math.Max(1, AreaPx.Height));
+            Invalidate();
+            return took;
+        }
+
+        private void Release()
+        {
+            if (!editor.Up()) return;
+            keepUntil = DateTime.UtcNow.Ticks + TimeSpan.TicksPerSecond / 2;
+            Invalidate();
+        }
+
+        /// <summary>Back to its automatic place: the box at this point.</summary>
+        private void Automatic(Point at)
+        {
+            ToArea(at, out float fx, out float fy);
+            if (editor.EdgesAt(fx, fy, 0, 0, out var item) == 0 || item == null) return;
+            keepUntil = 0;
+            edits.Enqueue(new EditOp { Name = item.Name, Clear = true });
+        }
+
+        // the fingers down, in the order they came: one drags, two size the box between them
+        private readonly List<KeyValuePair<int, Point>> fingers = new List<KeyValuePair<int, Point>>();
+        private bool pinched, moved;
+        private Point tapAt, lastTap;
+        private long lastTapTicks;
+
+        private void Touch(int id, TouchKind kind, Point at)
+        {
+            int i = fingers.FindIndex(f => f.Key == id);
+            switch (kind)
+            {
+                case TouchKind.Down:
+                    if (i >= 0) fingers.RemoveAt(i);
+                    fingers.Add(new KeyValuePair<int, Point>(id, at));
+                    if (fingers.Count == 1) { pinched = moved = false; tapAt = at; Press(at, 22); }
+                    else if (fingers.Count == 2 && !pinched) { pinched = true; TwoFingers(true); }
+                    break;
+                case TouchKind.Move:
+                    if (i < 0) return;
+                    fingers[i] = new KeyValuePair<int, Point>(id, at);
+                    if (pinched) { if (fingers.Count >= 2 && i < 2) TwoFingers(false); return; }
+                    // a tap wobbles: the box only follows once the finger has really moved
+                    if (!moved && Math.Abs(at.X - tapAt.X) + Math.Abs(at.Y - tapAt.Y) < 10) return;
+                    moved = true;
+                    var was = PickedPx();
+                    ToArea(at, out float fx, out float fy);
+                    if (editor.Move(fx, fy)) Changed(was);
+                    break;
+                default:
+                    if (i < 0) return;
+                    fingers.RemoveAt(i);
+                    if (pinched && i < 2) { Release(); if (fingers.Count == 0) pinched = false; return; }
+                    if (pinched || fingers.Count > 0) return;
+                    Release();
+                    if (kind != TouchKind.Up || moved) { lastTapTicks = 0; return; }
+                    long now = DateTime.UtcNow.Ticks;
+                    if (now - lastTapTicks < TimeSpan.TicksPerSecond * 4 / 10 && Math.Abs(tapAt.X - lastTap.X) + Math.Abs(tapAt.Y - lastTap.Y) < 60) { lastTapTicks = 0; Automatic(tapAt); }
+                    else { lastTapTicks = now; lastTap = tapAt; }
+                    break;
+            }
+        }
+
+        private void TwoFingers(bool first)
+        {
+            ToArea(fingers[0].Value, out float ax, out float ay);
+            ToArea(fingers[1].Value, out float bx, out float by);
+            if (first) { editor.PinchDown(ax, ay, bx, by); Invalidate(); return; }
+            var was = PickedPx();
+            if (editor.Pinch(ax, ay, bx, by)) Changed(was);
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left) return;
-            if (doneBtn.Contains(e.Location)) { Shut(); return; }
-            if (resetBtn.Contains(e.Location)) { edits.Enqueue(new EditOp { Name = null }); return; }
-            ToArea(e.Location, out float fx, out float fy);
-            if (editor.Down(fx, fy, HandleX, HandleY)) Capture = true;
-            Invalidate();
+            if (e.Button == MouseButtons.Left && fingers.Count == 0 && Press(e.Location, 10)) Capture = true;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (fingers.Count > 0) return;
             ToArea(e.Location, out float fx, out float fy);
-            if (editor.Busy) { if (editor.Move(fx, fy)) Invalidate(); return; }
+            if (editor.Busy) { var was = PickedPx(); if (editor.Move(fx, fy)) Changed(was); return; }
             int edges = editor.EdgesAt(fx, fy, HandleX, HandleY, out _);
             Cursor = edges == 15 ? Cursors.SizeAll : (edges & 3) != 0 && (edges & 12) != 0 ? (((edges & 1) != 0) == ((edges & 4) != 0) ? Cursors.SizeNWSE : Cursors.SizeNESW)
                 : (edges & 3) != 0 ? Cursors.SizeWE : (edges & 12) != 0 ? Cursors.SizeNS : Cursors.Default;
@@ -1069,15 +1342,15 @@ internal sealed class SecondScreenHub
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (editor.Up()) { Capture = false; Invalidate(); }
+            if (fingers.Count > 0 || !editor.Busy) return;
+            Capture = false;
+            Release();
         }
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             base.OnMouseDoubleClick(e);
-            // a double-click on a box: back to its automatic place
-            ToArea(e.Location, out float fx, out float fy);
-            if (editor.EdgesAt(fx, fy, 0, 0, out var item) != 0 && item != null) edits.Enqueue(new EditOp { Name = item.Name, Clear = true });
+            Automatic(e.Location);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1094,37 +1367,27 @@ internal sealed class SecondScreenHub
             int pad = Math.Max(3, barH / 8), bw = Math.Max(110, barH * 4);
             doneBtn = new Rectangle(ClientSize.Width - pad - bw, pad, bw, barH - 2 * pad);
             resetBtn = new Rectangle(doneBtn.X - pad - bw, pad, bw, barH - 2 * pad);
-            using (var top = new SolidBrush(Color.FromArgb(30, 40, 50))) g.FillRectangle(top, 0, 0, ClientSize.Width, barH);
-            Btn(g, resetBtn, "Reset layout", font, false);
-            Btn(g, doneBtn, "Done", font, true);
-            using (var hint = new SolidBrush(Color.FromArgb(200, 215, 230)))
-                g.DrawString("Drag a window to move it, an edge or corner to size it. Double-click one: back to its automatic place.",
+            DrawBarBack(g, new Rectangle(0, 0, ClientSize.Width, barH));
+            DrawKey(g, resetBtn, "RESET LAYOUT", false, Accent, null);
+            DrawKey(g, doneBtn, "DONE", true, Hot, null);
+            using (var hint = new SolidBrush(Ink))
+                g.DrawString("Drag a window to move it, an edge or corner (or two fingers) to size it. Double-click or double-tap one: its automatic place.",
                     small, hint, new RectangleF(pad * 3, 0, Math.Max(10, resetBtn.X - pad * 6), barH), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
-            // the windows
-            foreach (var it in editor.Items)
-            {
-                var r = new RectangleF(a.X + it.Box.X * a.Width, a.Y + it.Box.Y * a.Height, it.Box.W * a.Width, it.Box.H * a.Height);
-                bool picked = it.Name == editor.Picked;
-                using (var fill = new SolidBrush(picked ? Color.FromArgb(70, 52, 20) : Color.FromArgb(24, 50, 80))) g.FillRectangle(fill, r);
-                using (var edge = new Pen(picked ? Color.FromArgb(255, 191, 90) : Color.FromArgb(110, 180, 255), picked ? 3f : 2f)) g.DrawRectangle(edge, r.X, r.Y, r.Width, r.Height);
-                using (var tb = new SolidBrush(Color.FromArgb(235, 240, 245)))
-                {
-                    var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
-                    g.DrawString(it.Name + "\n" + (int)Math.Round(it.Box.W * 100) + "% x " + (int)Math.Round(it.Box.H * 100) + "%" + (it.Custom ? "" : " (automatic)"), font, tb, r, fmt);
-                }
-                // the corner handles
-                using var hb = new SolidBrush(picked ? Color.FromArgb(255, 191, 90) : Color.FromArgb(110, 180, 255));
-                float hs = 10;
-                foreach (var (hx, hy) in new[] { (r.X, r.Y), (r.Right - hs, r.Y), (r.X, r.Bottom - hs), (r.Right - hs, r.Bottom - hs) }) g.FillRectangle(hb, hx, hy, hs, hs);
-            }
+            // the windows, the picked one on top
+            foreach (var it in editor.Items) if (it.Name != editor.Picked) PaintBox(g, a, it, font, false);
+            foreach (var it in editor.Items) if (it.Name == editor.Picked) PaintBox(g, a, it, font, true);
         }
 
-        private static void Btn(Graphics g, Rectangle r, string text, Font f, bool lit)
+        private static void PaintBox(Graphics g, RectangleF a, Editor.Item it, Font font, bool picked)
         {
-            using (var fill = new SolidBrush(lit ? Color.FromArgb(92, 66, 20) : Color.FromArgb(30, 34, 40))) g.FillRectangle(fill, r);
-            using (var edge = new Pen(lit ? Color.FromArgb(255, 191, 90) : Color.FromArgb(150, 156, 164), 1.5f)) g.DrawRectangle(edge, r);
-            using var tb = new SolidBrush(Color.FromArgb(235, 240, 245));
-            g.DrawString(text, f, tb, r, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+            var r = Rectangle.Round(new RectangleF(a.X + it.Box.X * a.Width, a.Y + it.Box.Y * a.Height, it.Box.W * a.Width, it.Box.H * a.Height));
+            var c = picked ? Hot : Accent;
+            using (var fill = new SolidBrush(picked ? Color.FromArgb(58, 44, 20) : Color.FromArgb(14, 34, 50))) g.FillRectangle(fill, r);
+            DrawFrame(g, r, c, Color.FromArgb(120, c), 0);
+            using (var tb = new SolidBrush(Ink))
+            using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+                g.DrawString(it.Name.ToUpperInvariant() + "\n" + (int)Math.Round(it.Box.W * 100) + "% x " + (int)Math.Round(it.Box.H * 100) + "%" + (it.Custom ? "" : " (automatic)"), font, tb, r, fmt);
+            using (var hb = new SolidBrush(c)) g.FillRectangle(hb, r.Right - 12, r.Bottom - 12, 8, 8);
         }
     }
 #endif

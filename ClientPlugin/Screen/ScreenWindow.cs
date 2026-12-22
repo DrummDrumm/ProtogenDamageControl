@@ -130,12 +130,19 @@ internal sealed class ScreenWindow : Form
         get { var p = base.CreateParams; p.ExStyle |= WS_EX_NOACTIVATE | WS_EX_APPWINDOW; return p; }
     }
 
-    private const int WM_MOUSEACTIVATE = 0x0021, MA_NOACTIVATE = 3, WM_POINTERACTIVATE = 0x024B, PA_NOACTIVATE = 3;
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        SecondScreenHub.TouchReady(this); // no press-and-hold ring or tap marks from Windows' touch service
+    }
 
+    /// <summary>
+    /// A click or touch never takes the focus from the game, and a finger on this window makes no mouse input that would
+    /// reach the game (the shared second screen's helper, SecondScreenHub.PointerMessage). Nothing here is tapped.
+    /// </summary>
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WM_MOUSEACTIVATE) { m.Result = (IntPtr)MA_NOACTIVATE; return; }
-        if (m.Msg == WM_POINTERACTIVATE) { m.Result = (IntPtr)PA_NOACTIVATE; return; }
+        if (SecondScreenHub.PointerMessage(this, ref m, null)) return;
         base.WndProc(ref m);
     }
 
@@ -199,10 +206,14 @@ internal sealed class ScreenWindow : Form
         {
             g.Clear(Color.Black);
             using (var f = new Font("Segoe UI", 16, GraphicsUnit.Pixel)) g.DrawString("Damage Control: waiting for the game...", f, Brushes.Gray, 20, 20);
-            return;
         }
-        try { painter.Paint(g, shown); }
-        catch (Exception ex) { Log("second screen paint failed: " + ex.Message); }
+        else
+        {
+            try { painter.Paint(g, shown); }
+            catch (Exception ex) { Log("second screen paint failed: " + ex.Message); }
+        }
+        // the shared second screen's border: the same thin frame round every Protogen window there
+        try { SecondScreenHub.DrawFrame(g, new Rectangle(0, 0, ClientSize.Width, ClientSize.Height)); } catch { }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
