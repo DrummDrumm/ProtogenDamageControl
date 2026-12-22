@@ -27,7 +27,7 @@ public static class HullHelp
             "- Screen picks the monitor. With only one monitor it opens as a normal window.\n" +
             "- Double-click the window to switch between filling the screen and a normal window you can move and size. Clicking it never takes the keyboard or mouse from the game.\n" +
             "- While the window is open the panels leave the HUD, unless On the HUD too is ticked (/hull screen hud).\n" +
-            "- Share the screen puts the panels beside the SDX2 System Map's own second-screen window, on the same monitor: left, right, above or below the map, taking the share you set " +
+            "- Share the screen puts the panels beside the SDX2 3D Star Map's own second-screen window, on the same monitor: left, right, above or below the map, taking the share you set " +
             "(/hull screen share right 30). The map makes room; while its window isn't open the panels fill the whole screen.\n" +
             "- The window closes with the world and comes back with the next one. Closing it yourself turns the setting off.\n" +
             "- The window needs Windows. On Linux it is left out; the HUD panels and the LCD apps work the same."),

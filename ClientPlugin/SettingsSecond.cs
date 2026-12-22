@@ -40,7 +40,7 @@ internal sealed partial class SettingsScreen
                 else note = "Editing the layout on the second screen: Done (top right) ends it.";
                 RecreateControls(false);
             }),
-            ("Reset layout", "Every window back to its automatic place: the System Map takes the rest of the monitor, the others share a column beside it.", () =>
+            ("Reset layout", "Every window back to its automatic place: the 3D Star Map takes the rest of the monitor, the others share a column beside it.", () =>
             {
                 SecondScreenHub.ResetLayout();
                 SecondScreen.Relayout();

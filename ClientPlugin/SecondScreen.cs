@@ -129,7 +129,7 @@ internal static class SecondScreen
             case "On": return s.SecondScreen;
             case "Share": return s.SecondScreenSharePercent;
             case "Fill":
-                if (IsOpen) return win.Full;
+                // the saved setting (rule 16): while shared every window fills, so the live state would always say on
                 return s.SecondScreenMode == "full" || (s.SecondScreenMode != "window" && !PickScreen(s, Screen.AllScreens).Primary);
             case "Monitor":
             {
@@ -178,15 +178,15 @@ internal static class SecondScreen
     private static bool HubShared => hub != null && hub.Shared;
 
     /// <summary>
-    /// Every half second: lead the shared screen when this plugin is first in the order. Only while another plugin's
-    /// second screen is on too, so on its own (or beside an older map build) the window works as before.
+    /// Every half second: lead the shared screen when this plugin is first in the order, on its own too, so a hidden
+    /// window always has its button to bring it back. Never with one monitor: the button row would cover the game.
     /// </summary>
     private static void Lead(HullSettings s)
     {
         if (hub == null) return;
-        // not leading (on its own, or another plugin leads): take down any bar this plugin kept
-        if (!hub.Shared || !hub.Leads()) { hub.EndLead(); return; }
         var all = Screen.AllScreens;
+        // not leading (another plugin leads, or one monitor): take down any bar this plugin kept
+        if (all.Length < 2 || !hub.Leads()) { hub.EndLead(); return; }
         var scr = (IsOpen ? Find(all, win.Display) : null) ?? PickScreen(s, all);
         var b = scr.Bounds;
         hub.Lead(scr.DeviceName, b.X, b.Y, b.Width, b.Height, s.SecondScreenShare, false);
@@ -210,7 +210,7 @@ internal static class SecondScreen
             if (!IsOpen && s.SecondScreen && hidden) return "on, hidden (its button on the second screen brings it back)";
             if (!IsOpen) return s.SecondScreen ? "on, but no window could be opened" : "off";
             if (win.Full && hub != null && hub.Placed) return "on (sharing the second screen with the other Protogen plugins)";
-            return "on" + (!win.Full ? " (a normal window; double-click it to fill the screen)" : sharing ? " (sharing the screen with the System Map, " + s.SecondScreenShare + ")" : "");
+            return "on" + (!win.Full ? " (a normal window; double-click it to fill the screen)" : sharing ? " (sharing the screen with the 3D Star Map, " + s.SecondScreenShare + ")" : "");
         }
     }
 
@@ -324,7 +324,7 @@ internal static class SecondScreen
         if (now >= nextLead) { nextLead = now + 0.5; try { Lead(s); } catch (Exception e) { Plugin.Log.Throttled("second screen hub failed: " + e.Message); } }
         if (!s.SecondScreen) { closedHere = false; hidden = false; if (win != null) Close(); foreach (var p in pieces) { p.Close(); p.Hidden = false; } return; }
         try { UpdatePieces(s, now); } catch (Exception e) { Plugin.Log.Throttled("second screen panels failed: " + e.Message); }
-        if (hidden && !HubShared) hidden = false; // no other screen left, so no button to bring it back: it comes back now
+        if (hidden && Screen.AllScreens.Length < 2) hidden = false; // one monitor: no button row to bring it back, so it comes back now
         if (win == null)
         {
             if (!hidden && !closedHere && MySession.Static != null) { Open(); if (win == null) closedHere = true; }
@@ -332,11 +332,11 @@ internal static class SecondScreen
         }
         if (win.Gone)
         {
-            // closed with its own close button (or Alt+F4): on the shared screen it is only hidden (its button brings
-            // it back); on its own the setting goes off
+            // closed with its own close button (or Alt+F4): only hidden, its button on the second screen brings it back;
+            // with one monitor there is no button row, so there the setting goes off
             try { RememberWindow(s, true); } catch { }
             win = null; sharing = false; Note(null); Host(null, default);
-            if (HubShared) hidden = true;
+            if (Screen.AllScreens.Length > 1) hidden = true;
             else HullConfig.Change(x => x.SecondScreen = false);
             return;
         }
@@ -353,7 +353,7 @@ internal static class SecondScreen
             sharing = false;
             // on the shared screen every window fills its place (the Fill setting is for a window on its own); not saved
             bool shared = HubShared;
-            if (shared && !win.Full) { sharedFill = true; win.SetFull(true); }
+            if (shared && !win.Full && Screen.AllScreens.Length > 1) { sharedFill = true; win.SetFull(true); }
             else if (!shared && sharedFill) { sharedFill = false; if (s.SecondScreenMode == "window") win.SetFull(false); }
             RememberWindow(s);
             if (!win.Full) { Note(null); Host(null, default); Remember(s); return; }
@@ -477,6 +477,44 @@ internal static class SecondScreen
 
         public Piece(string key, string name, int order) { Key = key; Name = name; this.order = order; }
 
+        /// <summary>This panel's own switch on the 2nd Screen tab.</summary>
+        private bool Switch(HullSettings s) => Key == HullSettings.ViewKey ? s.SecondScreenShip : Key == HullSettings.LogKey ? s.SecondScreenLog : s.SecondScreenStatus;
+
+        /// <summary>
+        /// The hub's settings keys for another plugin's tab: On (this panel's own switch, with "Each in its own window"),
+        /// Device (read only); Share, Fill and Monitor are Damage Control's own and go to the main window's.
+        /// </summary>
+        private object Get(string key)
+        {
+            var s = HullConfig.Current;
+            switch (key)
+            {
+                case "On": return Switch(s) && s.SecondScreenSplit;
+                case "Device": return IsOpen ? Win.Display : Device ?? "";
+                case "Share": case "Fill": case "Monitor": return HubGet(key);
+                default: return null;
+            }
+        }
+
+        private void Set(string key, object value)
+        {
+            switch (key)
+            {
+                case "On":
+                    if (!(value is bool on)) break;
+                    // on: its switch and "each in its own window" (else it would stay in the main window); off: its switch alone
+                    HullConfig.Change(s =>
+                    {
+                        if (Key == HullSettings.ViewKey) s.SecondScreenShip = on; else if (Key == HullSettings.LogKey) s.SecondScreenLog = on; else s.SecondScreenStatus = on;
+                        if (on) { s.SecondScreenSplit = true; s.SecondScreen = true; }
+                    });
+                    if (on) Hidden = false;
+                    Relayout();
+                    break;
+                case "Share": case "Fill": case "Monitor": HubSet(key, value); break;
+            }
+        }
+
         public bool IsOpen => Win != null && !Win.Gone;
 
         public void Join()
@@ -488,7 +526,7 @@ internal static class SecondScreen
                     Device = d; Rect = new Rectangle(x, y, w, h);
                     if (IsOpen) { if (!Win.Full) Win.SetFull(true); Win.Place(Rect); }
                 },
-                () => IsOpen && Win.Full);
+                () => IsOpen && Win.Full, Get, Set);
             hub.Load();
         }
 
@@ -505,7 +543,14 @@ internal static class SecondScreen
         {
             hub?.Tick();
             if (!Wanted) { Close(); Hidden = false; return; }
-            if (Win != null && Win.Gone) { Win = null; Hidden = true; return; } // its own close button: hidden, its button brings it back
+            if (Win != null && Win.Gone)
+            {
+                // its own close button: hidden, its button brings it back; with one monitor (no button row) its switch goes off
+                Win = null;
+                if (Screen.AllScreens.Length > 1) Hidden = true;
+                else HullConfig.Change(x => { if (Key == HullSettings.ViewKey) x.SecondScreenShip = false; else if (Key == HullSettings.LogKey) x.SecondScreenLog = false; else x.SecondScreenStatus = false; });
+                return;
+            }
             if (Hidden) return;
             if (Win == null)
             {

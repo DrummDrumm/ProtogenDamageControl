@@ -375,7 +375,7 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
             "Double-click the window to switch between filling the screen and a normal window you can move and size. It never takes the keyboard or mouse from the game.",
             s.SecondScreen, v => { SecondScreen.Set(v); RecreateControls(false); });
         var screens = SecondScreen.ScreenNames();
-        Combo("Screen", "Which monitor the window fills. Auto: the one it was last on, else the first that isn't the main one.",
+        Combo("Monitor", "Which monitor the window fills. Auto: the one it was last on, else the first that isn't the main one.",
             screens, Math.Max(0, Math.Min(screens.Count - 1, s.SecondScreenMonitor)), i => { Set(x => { x.SecondScreenMonitor = i; x.SecondScreenLast = ""; }); SecondScreen.Reset(); });
         Check("On the HUD too", "Keep the panels on the game's HUD while they are on the second screen. Off: they are only on the second screen while its window is open.",
             s.SecondScreenHud, v => Set(x => x.SecondScreenHud = v));
@@ -405,8 +405,8 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
             s.SecondScreenSplit, v => { Set(x => x.SecondScreenSplit = v); SecondScreen.Relayout(); remake = true; });
 
         Section("SHARE WITH THE SYSTEM MAP");
-        Combo("Share the screen", "Share the monitor with the SDX2 System Map's own second-screen window: the map leaves a strip free along one side and the panels stand in it. " +
-            "The window goes to the monitor the map is on. While the map's window isn't open (or isn't filling its screen) the panels fill the whole screen. Needs a System Map build that knows about sharing.",
+        Combo("Share the screen", "Share the monitor with the SDX2 3D Star Map's own second-screen window: the map leaves a strip free along one side and the panels stand in it. " +
+            "The window goes to the monitor the map is on. While the map's window isn't open (or isn't filling its screen) the panels fill the whole screen. Needs a 3D Star Map build that knows about sharing.",
             SecondScreen.ShareLabels, Math.Max(0, Array.IndexOf(SecondScreen.Shares, s.SecondScreenShare)), i => Set(x => x.SecondScreenShare = SecondScreen.Shares[i]));
         Slider("Share", s.SecondScreenSharePercent, 10, 70, v => Set(x => x.SecondScreenSharePercent = (int)(Math.Round(v / 5) * 5)), v => (int)(Math.Round(v / 5) * 5) + "%",
             "How much of the monitor the panels take: of its width beside the map, of its height above or below it.");
