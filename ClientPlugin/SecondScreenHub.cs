@@ -1401,13 +1401,18 @@ internal sealed class SecondScreenHub
 
     private readonly Dictionary<string, Opened<BarWindow>> barWins = new Dictionary<string, Opened<BarWindow>>(); // by monitor
     private readonly ConcurrentQueue<Point> clicks = new ConcurrentQueue<Point>();
+    private string entryBar; // the monitor whose row is the second screen's one entry in Alt+Tab and the taskbar (version 10)
 
     private void ShowBar(string device, Box screen, Box bar, List<Member> ms, List<Strip> strips)
     {
+        // the row that stood for them all in Alt+Tab has gone: this one is opened again as that
+        if (entryBar == null && barWins.ContainsKey(device)) CloseBar(device);
         if (!barWins.TryGetValue(device, out var barWin) || barWin.Gone)
         {
             if (barWin != null && barWin.JustFailed) return;
-            barWins[device] = barWin = new Opened<BarWindow>("Protogen second screen bar", () => new BarWindow(clicks), f => f.Shut());
+            if (entryBar == null || !barWins.ContainsKey(entryBar)) entryBar = device;
+            bool entry = entryBar == device;
+            barWins[device] = barWin = new Opened<BarWindow>("Protogen second screen bar", () => new BarWindow(clicks, entry), f => f.Shut());
         }
         Box In(Box b) => new Box(b.X - screen.X, b.Y - screen.Y, b.W, b.H);
         var row = In(bar);
@@ -1420,6 +1425,7 @@ internal sealed class SecondScreenHub
     {
         if (!barWins.TryGetValue(device, out var b)) return;
         barWins.Remove(device);
+        if (entryBar == device) entryBar = null;
         try { b.Shut(); } catch { }
     }
 
@@ -1448,13 +1454,16 @@ internal sealed class SecondScreenHub
         private Box row;
         private string cut = "";
         private long fed = DateTime.UtcNow.Ticks; // the last Show
+        private readonly bool entry;
 
-        public BarWindow(ConcurrentQueue<Point> clicks)
+        /// <summary><paramref name="entry"/>: the whole second screen's one entry in Alt+Tab and the taskbar (version 10).</summary>
+        public BarWindow(ConcurrentQueue<Point> clicks, bool entry)
         {
             this.clicks = clicks;
+            this.entry = entry;
             CloseWhenLeft(this, () => Interlocked.Read(ref fed));
             FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
+            MinimizeBox = false; // its taskbar button must not put the row away
             StartPosition = FormStartPosition.Manual;
             BackColor = Color.FromArgb(14, 18, 24);
             Text = "Protogen Systems - second screen";
@@ -1467,7 +1476,14 @@ internal sealed class SecondScreenHub
 
         protected override CreateParams CreateParams
         {
-            get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000; /* WS_EX_NOACTIVATE */ return cp; }
+            get { var cp = base.CreateParams; cp.ExStyle = Listed(cp.ExStyle, !entry); return cp; }
+        }
+
+        /// <summary>Picked in Alt+Tab or the taskbar (a click on it never activates it): every window comes to the front.</summary>
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            if (entry) RaiseAll(Handle);
         }
 
         protected override void WndProc(ref Message m)
@@ -1674,10 +1690,62 @@ internal sealed class SecondScreenHub
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetProp(IntPtr hWnd, string lpString, IntPtr hData);
     [DllImport("user32.dll")] private static extern IntPtr GetMessageExtraInfo();
 
-    /// <summary>Once the window's handle exists: no press-and-hold ring, flicks or tap marks from Windows' touch service.</summary>
+    /// <summary>Once the window's handle exists: no press-and-hold ring, flicks or tap marks from Windows' touch service;
+    /// and it is marked as the second screen's (version 10).</summary>
     public static void TouchReady(Form w)
     {
-        try { SetProp(w.Handle, "MicrosoftTabletPenServiceProperty", (IntPtr)0x00010019); } catch { }
+        try { SetProp(w.Handle, "MicrosoftTabletPenServiceProperty", (IntPtr)0x00010019); SetProp(w.Handle, OursProp, (IntPtr)1); } catch { }
+    }
+
+    // ------------------------------------------------------------------ one entry in Alt+Tab (version 10)
+
+    private const string OursProp = "Protogen.SecondScreen";
+    private const int NoActivate = 0x08000000, AppWindow = 0x00040000, ToolWindow = 0x00000080;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetProp(IntPtr hWnd, string lpString);
+    [DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr hWnd, out int processId);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int index);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int w, int h, uint flags);
+    private delegate bool WindowProc(IntPtr hWnd, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowProc proc, IntPtr data);
+
+    /// <summary>
+    /// The extended style for a window's CreateParams: it never takes the focus from the game. While it fills its place
+    /// (<paramref name="fills"/>) it isn't in Alt+Tab or the taskbar: the row of buttons is there for them all. As a normal window it is.
+    /// </summary>
+    public static int Listed(int exStyle, bool fills) => (exStyle & ~(AppWindow | ToolWindow)) | NoActivate | (fills ? ToolWindow : AppWindow);
+
+    /// <summary>After an open window went from filling its place to a normal window or back (its own thread): the taskbar only
+    /// looks at the style of a window as it appears.</summary>
+    public static void Relist(Form w)
+    {
+        try { if (w.IsHandleCreated && w.Visible) { w.Hide(); w.Show(); } } catch { }
+    }
+
+    /// <summary>Every second screen window that fills its place, to the front: just under the rows, the first of which is this one.</summary>
+    private static void RaiseAll(IntPtr row)
+    {
+        try
+        {
+            int me;
+            using (var p = System.Diagnostics.Process.GetCurrentProcess()) me = p.Id;
+            var panels = new List<IntPtr>();
+            var others = new List<IntPtr>();
+            EnumWindows((h, d) =>
+            {
+                GetWindowThreadProcessId(h, out int of);
+                if (of != me || h == row || !IsWindowVisible(h) || GetProp(h, OursProp) == IntPtr.Zero) return true;
+                int style = GetWindowLong(h, -20); // GWL_EXSTYLE
+                if ((style & ToolWindow) == 0 || (style & 8) != 0) return true; // a normal window has its own entry; the editor is on top anyway
+                (Control.FromHandle(h) is BarWindow ? others : panels).Add(h);
+                return true;
+            }, IntPtr.Zero);
+            var under = row;
+            others.AddRange(panels);
+            foreach (var h in others) if (SetWindowPos(h, under, 0, 0, 0, 0, 0x0013)) under = h; // no move, no size, no activation
+        }
+        catch { }
     }
 
     /// <summary>
@@ -2399,7 +2467,7 @@ internal sealed class SecondScreenHub
 
         protected override CreateParams CreateParams
         {
-            get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000 /* WS_EX_NOACTIVATE */ | 0x00040000 /* WS_EX_APPWINDOW */; return cp; }
+            get { var cp = base.CreateParams; cp.ExStyle = Listed(cp.ExStyle, true); return cp; }
         }
 
         protected override void WndProc(ref Message m)
