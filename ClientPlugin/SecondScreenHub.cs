@@ -74,6 +74,9 @@ namespace ProtogenHullView;
 /// (0). With more than one monitor to use, the leader keeps a strip above each window: its name, previous and next monitor,
 /// and hide. The strips and the row are one window of the hub's for each monitor, so the row is never in a member's window
 /// (<see cref="BarInWindow"/> is false). The editor has a list of every window to switch on and off (<see cref="Toggle"/>).
+/// Version 9: the row's and the editor's windows open without the game waiting for them, an editor that closes by itself ends
+/// the editing, <see cref="StartEdit"/> is refused while <see cref="Tick"/> isn't called (no world), and the layout file is
+/// replaced in one step and never written over when it couldn't be read.
 /// </summary>
 internal sealed class SecondScreenHub
 {
@@ -236,15 +239,15 @@ internal sealed class SecondScreenHub
     private static readonly Dictionary<string, Part> parts = new Dictionary<string, Part>(StringComparer.Ordinal);
     private static string partsStamp;
 
-    /// <summary>The game's user data folder (MyFileSystem.UserDataPath), Storage\Protogen\SecondScreenLayout.txt.</summary>
+    /// <summary>The game's user data folder (MyFileSystem.UserDataPath), Storage\Protogen\SecondScreenLayout.txt; null while the
+    /// game hasn't said where that is (nothing is read or saved then).</summary>
     public static string LayoutPath
     {
         get
         {
             string root = null;
             try { root = VRage.FileSystem.MyFileSystem.UserDataPath; } catch { }
-            if (string.IsNullOrEmpty(root)) root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SpaceEngineers");
-            return Path.Combine(root, "Storage", "Protogen", "SecondScreenLayout.txt");
+            return string.IsNullOrEmpty(root) ? null : Path.Combine(root, "Storage", "Protogen", "SecondScreenLayout.txt");
         }
     }
 
@@ -253,18 +256,43 @@ internal sealed class SecondScreenHub
         try { return AppDomain.CurrentDomain.GetData(LayoutKey) as string ?? ""; } catch { return ""; }
     }
 
-    /// <summary>Reads the file again when another copy (or this one) wrote it since.</summary>
+    private static readonly HashSet<string> said = new HashSet<string>();
+
+    /// <summary>A line in the game's log, once for each text.</summary>
+    private static void Say(string text)
+    {
+        lock (said) if (said.Count > 50 || !said.Add(text)) return;
+        try { VRage.Utils.MyLog.Default?.WriteLine("Protogen second screen: " + text); } catch { }
+    }
+
+    /// <summary>Writes a small file in one step: a crash leaves the old one or the new one, never none.</summary>
+    private static void WriteFile(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        string tmp = path + ".tmp";
+        File.WriteAllText(tmp, text);
+        if (File.Exists(path)) File.Replace(tmp, path, null);
+        else File.Move(tmp, path);
+    }
+
+    private static bool unread; // the file is there but couldn't be read: it isn't written over
+    private static long nextRead;
+
+    /// <summary>Reads the file again when another copy (or this one) wrote it since, or when it couldn't be read before.</summary>
     private static void Fresh()
     {
         string s = Stamp();
-        if (partsStamp != null && s == partsStamp) return;
-        partsStamp = s;
-        parts.Clear();
+        if (partsStamp != null && s == partsStamp && !unread) return;
+        if (unread && DateTime.UtcNow.Ticks < nextRead) return;
+        string path = LayoutPath;
+        if (path == null) return;
         try
         {
-            string path = LayoutPath;
-            if (!File.Exists(path)) return;
-            foreach (var raw in File.ReadAllLines(path))
+            var lines = File.Exists(path) ? File.ReadAllLines(path) : new string[0];
+            unread = false;
+            partsStamp = s;
+            parts.Clear();
+            foreach (var raw in lines)
             {
                 var line = raw.Trim();
                 if (line.Length == 0 || line[0] == '#') continue;
@@ -274,29 +302,32 @@ internal sealed class SecondScreenHub
                 parts[p[0]] = Clamp(new Part(x, y, w, h));
             }
         }
-        catch { }
+        catch (Exception e) // the boxes known so far stay; tried again in two seconds
+        {
+            unread = true;
+            nextRead = DateTime.UtcNow.Ticks + 2 * TimeSpan.TicksPerSecond;
+            Say("the layout can't be read: " + e.Message);
+        }
     }
 
     private static bool F(string s, out float v) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v);
 
     private static void Save()
     {
+        string path = LayoutPath;
+        if (path == null) return;
+        if (unread) { Say("the layout isn't saved: the file couldn't be read, so it is left as it is"); return; }
         try
         {
-            string path = LayoutPath;
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
             var sb = new StringBuilder("# Protogen Systems second screen: each window's place, as fractions of the monitor below the bar (name|x|y|w|h)\n");
             foreach (var kv in parts)
                 sb.Append(kv.Key).Append('|').Append(kv.Value.X.ToString("0.####", CultureInfo.InvariantCulture))
                   .Append('|').Append(kv.Value.Y.ToString("0.####", CultureInfo.InvariantCulture))
                   .Append('|').Append(kv.Value.W.ToString("0.####", CultureInfo.InvariantCulture))
                   .Append('|').Append(kv.Value.H.ToString("0.####", CultureInfo.InvariantCulture)).Append('\n');
-            string tmp = path + ".tmp";
-            File.WriteAllText(tmp, sb.ToString());
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            WriteFile(path, sb.ToString());
         }
-        catch { }
+        catch (Exception e) { Say("the layout can't be saved: " + e.Message); return; } // kept here, for this plugin, until the next change
         partsStamp = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
         try { AppDomain.CurrentDomain.SetData(LayoutKey, partsStamp); } catch { }
     }
@@ -937,6 +968,7 @@ internal sealed class SecondScreenHub
     public void Tick()
     {
 #if !LINUX
+        lastTick = DateTime.UtcNow.Ticks;
         if (!isPanel) HostPanels();
         while (clicks.TryDequeue(out var c))
         {
@@ -1308,29 +1340,80 @@ internal sealed class SecondScreenHub
 #else
     // ------------------------------------------------------------------ the bar window (when the leader's window isn't up)
 
-    private readonly Dictionary<string, BarWindow> barWins = new Dictionary<string, BarWindow>(); // by monitor
+    /// <summary>
+    /// A window of the hub's on its own thread (version 9). The game thread never waits for it: what is asked of it before it is
+    /// up (<see cref="Do"/>) is done as it comes up, the last asked only, and one closed before then closes at once.
+    /// </summary>
+    private sealed class Opened<T> where T : Form
+    {
+        private readonly object gate = new object();
+        private readonly Action<T> shut;
+        private T win;            // these three: under the gate
+        private Action<T> first;
+        private bool closed;
+        private volatile bool gone;
+        private long failedAt;
+
+        /// <summary>It has closed, or never came up.</summary>
+        public bool Gone => gone;
+        /// <summary>It failed less than five seconds ago: not worth another try yet.</summary>
+        public bool JustFailed => Interlocked.Read(ref failedAt) is long t && t != 0 && Math.Abs(DateTime.UtcNow.Ticks - t) < 5 * TimeSpan.TicksPerSecond;
+
+        public Opened(string name, Func<T> make, Action<T> shut)
+        {
+            this.shut = shut;
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    var f = make();
+                    f.FormClosed += (s, e) => gone = true;
+                    f.Shown += (s, e) =>
+                    {
+                        Action<T> a; bool c;
+                        lock (gate) { win = f; a = first; first = null; c = closed; }
+                        if (c) shut(f); else a?.Invoke(f);
+                    };
+                    Application.Run(f);
+                }
+                catch (Exception e) { Interlocked.Exchange(ref failedAt, DateTime.UtcNow.Ticks); Say(name + " failed: " + e.Message); }
+                gone = true;
+            }) { IsBackground = true, Name = name };
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+        }
+
+        public void Do(Action<T> a)
+        {
+            T f;
+            lock (gate) { f = win; if (f == null) { first = a; return; } }
+            a(f);
+        }
+
+        public void Shut()
+        {
+            T f;
+            lock (gate) { closed = true; first = null; f = win; }
+            gone = true;
+            if (f != null) try { shut(f); } catch { }
+        }
+    }
+
+    private readonly Dictionary<string, Opened<BarWindow>> barWins = new Dictionary<string, Opened<BarWindow>>(); // by monitor
     private readonly ConcurrentQueue<Point> clicks = new ConcurrentQueue<Point>();
 
     private void ShowBar(string device, Box screen, Box bar, List<Member> ms, List<Strip> strips)
     {
         if (!barWins.TryGetValue(device, out var barWin) || barWin.Gone)
         {
-            var ready = new ManualResetEventSlim();
-            BarWindow made = null;
-            var t = new Thread(() =>
-            {
-                try { made = new BarWindow(clicks); ready.Set(); Application.Run(made); }
-                catch { ready.Set(); }
-            }) { IsBackground = true, Name = "Protogen second screen bar" };
-            t.SetApartmentState(ApartmentState.STA);
-            t.Start();
-            ready.Wait(2000);
-            if (made == null) return;
-            barWins[device] = barWin = made;
+            if (barWin != null && barWin.JustFailed) return;
+            barWins[device] = barWin = new Opened<BarWindow>("Protogen second screen bar", () => new BarWindow(clicks), f => f.Shut());
         }
         Box In(Box b) => new Box(b.X - screen.X, b.Y - screen.Y, b.W, b.H);
-        barWin.Show(screen, In(bar), Buttons(In(bar), ms),
-            strips.ConvertAll(s => new Strip { Name = s.Name, Box = In(s.Box), Hide = In(s.Hide), Prev = s.Prev.W > 0 ? In(s.Prev) : s.Prev, Next = s.Next.W > 0 ? In(s.Next) : s.Next }));
+        var row = In(bar);
+        var buttons = Buttons(row, ms);
+        var over = strips.ConvertAll(s => new Strip { Name = s.Name, Box = In(s.Box), Hide = In(s.Hide), Prev = s.Prev.W > 0 ? In(s.Prev) : s.Prev, Next = s.Next.W > 0 ? In(s.Next) : s.Next });
+        barWin.Do(f => f.Show(screen, row, buttons, over));
     }
 
     private void CloseBar(string device)
@@ -1364,9 +1447,7 @@ internal sealed class SecondScreenHub
         private List<Strip> strips = new List<Strip>();
         private Box row;
         private string cut = "";
-        private volatile bool gone;
         private long fed = DateTime.UtcNow.Ticks; // the last Show
-        public bool Gone => gone;
 
         public BarWindow(ConcurrentQueue<Point> clicks)
         {
@@ -1379,7 +1460,6 @@ internal sealed class SecondScreenHub
             Text = "Protogen Systems - second screen";
             DoubleBuffered = true;
             Bounds = new Rectangle(-10000, -10000, 10, 10);
-            FormClosed += (s, e) => gone = true;
             HandleCreated += (s, e) => TouchReady(this);
         }
 
@@ -1426,7 +1506,6 @@ internal sealed class SecondScreenHub
 
         public void Shut()
         {
-            gone = true;
             try { BeginInvoke(new Action(Close)); } catch { }
         }
 
@@ -1627,8 +1706,8 @@ internal sealed class SecondScreenHub
 
     // ------------------------------------------------------------------ editing on the second screen (version 3)
 
-    private readonly Dictionary<string, EditWindow> editWins = new Dictionary<string, EditWindow>(); // by monitor
-    private long nextEditFeed;
+    private readonly Dictionary<string, Opened<EditWindow>> editWins = new Dictionary<string, Opened<EditWindow>>(); // by monitor
+    private long nextEditFeed, lastTick;
     private struct EditOp { public string Name; public Part Part; public bool Clear, Switch; public int Step; }
     private readonly ConcurrentQueue<EditOp> edits = new ConcurrentQueue<EditOp>();
 
@@ -1648,11 +1727,18 @@ internal sealed class SecondScreenHub
     /// <summary>
     /// Puts the layout editor over every monitor in use (game thread): each shown window as a box to drag or size, with keys to
     /// move it to another monitor or switch it off; the list of all windows, Reset and Done at the top. It takes no focus from
-    /// the game. False when there is no monitor for it.
+    /// the game. False when there is no monitor for it, or while this plugin isn't running (no world: nothing would work it).
     /// </summary>
     public bool StartEdit()
     {
-        if (Editing) return true;
+        if (Math.Abs(DateTime.UtcNow.Ticks - lastTick) > 2 * TimeSpan.TicksPerSecond) return false;
+        if (Editing)
+        {
+            bool left = !EditingAny;
+            foreach (var w in editWins.Values) left |= w.Gone;
+            if (!left) return true;
+            EndEdit(); // it closed by itself: opened again
+        }
         if (EditingAny) return false; // another plugin's overlay is up
         SetEditing(true);
         FeedEditor();
@@ -1696,27 +1782,12 @@ internal sealed class SecondScreenHub
             var r = new Rectangle(p.Mon.Bounds.X, p.Mon.Bounds.Y, p.Mon.Bounds.W, p.Mon.Bounds.H);
             if (!editWins.TryGetValue(p.Mon.Device, out var w))
             {
-                w = OpenEditor(r);
-                if (w == null) continue;
+                w = new Opened<EditWindow>("Protogen second screen editor", () => new EditWindow(r, edits, () => SetEditing(false)), f => f.Shut());
                 editWins[p.Mon.Device] = w;
             }
-            w.Feed(r, p.Area, EditorItems(p.Area, p.Boxes), several, all);
+            var area = p.Area; var items = EditorItems(p.Area, p.Boxes);
+            w.Do(f => f.Feed(r, area, items, several, all));
         }
-    }
-
-    private EditWindow OpenEditor(Rectangle bounds)
-    {
-        var ready = new ManualResetEventSlim();
-        EditWindow made = null;
-        var t = new Thread(() =>
-        {
-            try { made = new EditWindow(bounds, edits); made.Shown += (s, e) => ready.Set(); Application.Run(made); }
-            catch { made = null; ready.Set(); }
-        }) { IsBackground = true, Name = "Protogen second screen editor" };
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        ready.Wait(2000);
-        return made;
     }
 
     /// <summary>
@@ -1727,7 +1798,7 @@ internal sealed class SecondScreenHub
     {
         private readonly ConcurrentQueue<EditOp> edits;
         private readonly Editor editor = new Editor();
-        private volatile bool gone;
+        private volatile bool shut; // closed by the hub, which ends the editing itself
         private long fed = DateTime.UtcNow.Ticks; // the last Feed
         private Rectangle bounds;
         private PreviewBox area;
@@ -1736,9 +1807,10 @@ internal sealed class SecondScreenHub
         private bool listOpen;
         private bool several;
         private long keepUntil; // just let go: the game thread hasn't saved the box yet, so its older boxes are skipped
-        public bool Gone => gone;
 
-        public EditWindow(Rectangle bounds, ConcurrentQueue<EditOp> edits)
+        /// <summary><paramref name="left"/>: it closed by itself (Done, or its plugin stopped updating it), on its own thread.
+        /// The editing ends there and then: with no world no Tick would come to end it.</summary>
+        public EditWindow(Rectangle bounds, ConcurrentQueue<EditOp> edits, Action left)
         {
             CloseWhenLeft(this, () => Interlocked.Read(ref fed));
             this.edits = edits;
@@ -1753,7 +1825,7 @@ internal sealed class SecondScreenHub
             Text = "Protogen Systems - second screen layout";
             DoubleBuffered = true;
             Bounds = bounds;
-            FormClosed += (s, e) => gone = true;
+            FormClosed += (s, e) => { if (!shut) left(); };
             HandleCreated += (s, e) => TouchReady(this);
         }
 
@@ -1797,7 +1869,7 @@ internal sealed class SecondScreenHub
 
         public void Shut()
         {
-            gone = true;
+            shut = true;
             try { BeginInvoke(new Action(Close)); } catch { }
         }
 
@@ -2137,7 +2209,7 @@ internal sealed class SecondScreenHub
     }
 
     /// <summary>The panels' settings, Storage\Protogen\SecondScreenPanels.txt: name|on 0/1|share|monitor.</summary>
-    private static string PanelsPath => Path.Combine(Path.GetDirectoryName(LayoutPath), "SecondScreenPanels.txt");
+    private static string PanelsPath => LayoutPath is string p ? Path.Combine(Path.GetDirectoryName(p), "SecondScreenPanels.txt") : null;
 
     private static List<string[]> ReadPanels()
     {
@@ -2212,10 +2284,9 @@ internal sealed class SecondScreenHub
                 var l = ReadPanels();
                 l.RemoveAll(p => p[0] == name);
                 l.Add(new[] { name, on ? "1" : "0", share.ToString(CultureInfo.InvariantCulture), monitor });
-                Directory.CreateDirectory(Path.GetDirectoryName(PanelsPath));
-                File.WriteAllLines(PanelsPath, l.ConvertAll(p => string.Join("|", p)));
+                if (PanelsPath is string path) WriteFile(path, string.Join("\n", l.ConvertAll(p => string.Join("|", p))) + "\n");
             }
-            catch { }
+            catch (Exception e) { Say("the panels' settings can't be saved: " + e.Message); }
         }
 
         /// <summary>Every frame (game thread).</summary>
