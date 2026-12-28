@@ -77,6 +77,8 @@ namespace ProtogenHullView;
 /// Version 9: the row's and the editor's windows open without the game waiting for them, an editor that closes by itself ends
 /// the editing, <see cref="StartEdit"/> is refused while <see cref="Tick"/> isn't called (no world), and the layout file is
 /// replaced in one step and never written over when it couldn't be read.
+/// Version 11: the same for the panels hosted here: their settings file is left alone while it can't be read (what was changed is
+/// saved once it can), and a panel's window that fails to open is logged and tried again after five seconds.
 /// </summary>
 internal sealed class SecondScreenHub
 {
@@ -1356,6 +1358,10 @@ internal sealed class SecondScreenHub
 
         /// <summary>It has closed, or never came up.</summary>
         public bool Gone => gone;
+        /// <summary>The window, once it is up (it may have closed since: <see cref="Gone"/>).</summary>
+        public T Up { get { lock (gate) return win; } }
+        /// <summary>It ended with an error; it wasn't closed.</summary>
+        public bool Failed => Interlocked.Read(ref failedAt) != 0;
         /// <summary>It failed less than five seconds ago: not worth another try yet.</summary>
         public bool JustFailed => Interlocked.Read(ref failedAt) is long t && t != 0 && Math.Abs(DateTime.UtcNow.Ticks - t) < 5 * TimeSpan.TicksPerSecond;
 
@@ -2279,15 +2285,18 @@ internal sealed class SecondScreenHub
     /// <summary>The panels' settings, Storage\Protogen\SecondScreenPanels.txt: name|on 0/1|share|monitor.</summary>
     private static string PanelsPath => LayoutPath is string p ? Path.Combine(Path.GetDirectoryName(p), "SecondScreenPanels.txt") : null;
 
+    /// <summary>Every panel's saved settings; null when they can't be read (the file must not be written then).</summary>
     private static List<string[]> ReadPanels()
     {
+        string path = PanelsPath;
+        if (path == null) return null;
         var l = new List<string[]>();
         try
         {
-            if (File.Exists(PanelsPath))
-                foreach (var line in File.ReadAllLines(PanelsPath)) { var p = line.Split('|'); if (p.Length >= 4 && !line.StartsWith("#")) l.Add(p); }
+            if (File.Exists(path))
+                foreach (var line in File.ReadAllLines(path)) { var p = line.Split('|'); if (p.Length >= 4 && !line.StartsWith("#")) l.Add(p); }
         }
-        catch { }
+        catch (Exception e) { Say("the panels' settings can't be read, so the file is left as it is: " + e.Message); return null; }
         return l;
     }
 
@@ -2301,27 +2310,54 @@ internal sealed class SecondScreenHub
         private readonly Action<int, int, int> input;
         private readonly long every;
         private readonly SecondScreenHub hub;
-        private volatile PanelWindow win;
-        private volatile int opens; // counts openings and closings: a window that comes up after its panel was closed closes itself
-        private volatile bool opening;
+        private Opened<PanelWindow> opened; // null while closed
         private Box place;
         private bool on = true, hidden, placed;
         private int share = 30, failed;
         private string monitor = "";
-        private long nextPoll, nextDraw;
+        private long nextPoll, nextDraw, nextFile;
+        private bool loaded, unsaved; // the saved settings have been read; there are changes the file doesn't have yet
+        private readonly HashSet<string> chosen = new HashSet<string>(); // changed before they were read: these stay as they are
 
         public Panel(object[] entry, string name, Func<bool> wanted, Action<Graphics, int, int> draw, Action<int, int, int> input, int fps)
         {
             Entry = entry; this.name = name; this.wanted = wanted; this.draw = draw; this.input = input;
             every = TimeSpan.TicksPerSecond / Math.Max(1, Math.Min(20, fps));
-            var saved = ReadPanels().Find(p => p[0] == name);
-            if (saved != null) { on = saved[1] != "0"; if (int.TryParse(saved[2], out int s)) share = Math.Max(10, Math.Min(70, s)); monitor = saved[3]; }
+            Sync();
             hub = new SecondScreenHub(name, PanelOrder, Wanted, () => IsOpen, show => { hidden = !show; if (hidden) Close(); }, () => share,
-                (d, x, y, w, h) => { place = new Box(x, y, w, h); placed = true; win?.Stand(place); }, () => IsOpen, Get, Set) { isPanel = true };
+                (d, x, y, w, h) => { place = new Box(x, y, w, h); placed = true; opened?.Up?.Stand(place); }, () => IsOpen, Get, Set) { isPanel = true };
             hub.Load();
         }
 
-        private bool IsOpen => win != null && !win.Gone;
+        private bool IsOpen => opened != null && !opened.Gone && opened.Up is PanelWindow w && !w.Gone;
+
+        /// <summary>Reads the saved settings if they haven't been, and saves what was changed. What can't be done now is tried again in two seconds.</summary>
+        private void Sync()
+        {
+            nextFile = DateTime.UtcNow.Ticks + 2 * TimeSpan.TicksPerSecond;
+            var l = ReadPanels();
+            if (l == null) return;
+            if (!loaded)
+            {
+                loaded = true;
+                var saved = l.Find(p => p[0] == name);
+                if (saved != null)
+                {
+                    if (!chosen.Contains("On")) on = saved[1] != "0";
+                    if (!chosen.Contains("Share") && int.TryParse(saved[2], out int s)) share = Math.Max(10, Math.Min(70, s));
+                    if (!chosen.Contains("Monitor")) monitor = saved[3];
+                }
+            }
+            if (!unsaved) return;
+            try
+            {
+                l.RemoveAll(p => p[0] == name);
+                l.Add(new[] { name, on ? "1" : "0", share.ToString(CultureInfo.InvariantCulture), monitor });
+                WriteFile(PanelsPath, string.Join("\n", l.ConvertAll(p => string.Join("|", p))) + "\n");
+                unsaved = false;
+            }
+            catch (Exception e) { Say("the panels' settings can't be saved: " + e.Message); }
+        }
 
         private bool Wanted()
         {
@@ -2347,14 +2383,9 @@ internal sealed class SecondScreenHub
             else if (key == "Share" && value is int s) share = Math.Max(10, Math.Min(70, s));
             else if (key == "Monitor" && value is string d) monitor = d;
             else return;
-            try
-            {
-                var l = ReadPanels();
-                l.RemoveAll(p => p[0] == name);
-                l.Add(new[] { name, on ? "1" : "0", share.ToString(CultureInfo.InvariantCulture), monitor });
-                if (PanelsPath is string path) WriteFile(path, string.Join("\n", l.ConvertAll(p => string.Join("|", p))) + "\n");
-            }
-            catch (Exception e) { Say("the panels' settings can't be saved: " + e.Message); }
+            if (!loaded) chosen.Add(key);
+            unsaved = true;
+            Sync();
         }
 
         /// <summary>Every frame (game thread).</summary>
@@ -2364,19 +2395,21 @@ internal sealed class SecondScreenHub
             if (now >= nextPoll)
             {
                 nextPoll = now + TimeSpan.TicksPerSecond / 2;
+                if ((!loaded || unsaved) && now >= nextFile) Sync();
                 bool want = Wanted();
                 if (!want) { hidden = false; Close(); }
-                else if (win != null && win.Gone) { win = null; hidden = true; }
-                if (want && !hidden && win == null && !opening)
+                else if (opened != null && opened.Gone && !opened.JustFailed) { hidden = !opened.Failed; opened = null; } // closed: stays so; failed: tried again
+                if (want && !hidden && opened == null)
                 {
                     var m = Pick(monitor);
                     if (m != null) Open(placed && hub.Placed ? place : Area(m.Bounds));
                 }
                 if (want && hub.Leads()) hub.Lead(Pick(monitor)?.Device, 0, 0, 0, 0, "right", false);
                 else hub.EndLead();
-                if (IsOpen && placed) win.Stand(place);
+                if (IsOpen && placed) opened.Up.Stand(place);
             }
             if (!IsOpen) return;
+            var win = opened.Up;
             win.KeepAlive(now);
             while (win.Inputs.TryDequeue(out var i)) try { input?.Invoke(i.Kind, i.X, i.Y); } catch { }
             if (now < nextDraw) return;
@@ -2394,35 +2427,19 @@ internal sealed class SecondScreenHub
         }
 
         /// <summary>The window is made and run on its own thread; the game doesn't wait for it.</summary>
-        private void Open(Box at)
-        {
-            opening = true;
-            int me = ++opens;
-            var t = new Thread(() =>
-            {
-                try
-                {
-                    var w = new PanelWindow(name, at);
-                    w.Shown += (s, e) => { opening = false; if (me == opens) win = w; else w.Close(); };
-                    Application.Run(w);
-                }
-                catch { }
-                opening = false;
-            }) { IsBackground = true, Name = "Protogen second screen panel" };
-            t.SetApartmentState(ApartmentState.STA);
-            t.Start();
-        }
+        private void Open(Box at) => opened = new Opened<PanelWindow>("Protogen second screen panel " + name, () => new PanelWindow(name, at), w => w.Shut());
 
         private void Close()
         {
-            opens++;
-            win?.Shut();
-            win = null;
+            if (opened == null || opened.JustFailed) return; // one that just failed is kept, so that it isn't tried again at once
+            opened.Shut();
+            opened = null;
         }
 
         public void Drop()
         {
             Close();
+            if (unsaved) Sync();
             hub.Unload();
         }
     }
