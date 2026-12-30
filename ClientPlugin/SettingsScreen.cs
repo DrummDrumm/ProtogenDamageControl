@@ -359,7 +359,7 @@ internal sealed partial class SettingsScreen : MyGuiScreenBase
             s.DamageLabels, v => Set(x => x.DamageLabels = v));
     }
 
-    /// <summary>The 2nd Screen tab: the panels in a window on a second screen, alone or beside the System Map.</summary>
+    /// <summary>The 2nd Screen tab: the panels in a window on a second screen, alone or beside the 3D Star Map.</summary>
     private void ScreenPage(float top, float leftL, float leftC, float rightL)
     {
         var s = HullConfig.Current;

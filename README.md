@@ -14,7 +14,7 @@ It only reads your own grid, which is already on your PC. It shows nothing the g
 
 The line art is drawn on the graphics card, on a device of the plugin's own: a whole turning set in a second or two, where the processor takes up to a minute. `/hull gpu on|off` switches the card on and off (off, or if the card can't, the processor draws instead), and `/hull gputest` times a whole set both ways. How it works and what was measured: [docs/gpu-drawing.md](docs/gpu-drawing.md).
 
-**Status: 0.1.5, an early version.** It builds for net48 and net10.0 and is in use under Pulsar on .NET 10 on one PC with one graphics card. Other cards and the net48 build are untested.
+**Status: 0.1.6, an early version.** It builds for net48 and net10.0 and is in use under Pulsar on .NET 10 on one PC with one graphics card. Other cards and the net48 build are untested.
 
 **Bugs, questions and feature requests:** join the [Protogen Systems Discord](https://discord.gg/7385kKGj8T), or open an
 [issue on GitHub](https://github.com/DrummDrumm/ProtogenDamageControl/issues). For a bug, say what you were doing and what happened, and
@@ -26,7 +26,7 @@ add a screenshot or your game log if you can (check the log for personal details
 - **Settings window:** press **Config** next to the plugin in Pulsar, or type `/hull settings` in game. It has four tabs:
   - **Settings:** on/off, the layout (two panels, one panel, compact, ship only or log only), the status board and its details, the number of damage and log lines, the LCD apps and their transparent background, when the panel shows, the show/hide key, the mouse key, and buttons for Place panels, Reset baseline and Clear log. Its preview is the whole screen to scale: drag a panel to move it, its corner to size it.
   - **Style:** style, ship look, ship colour, theme, backgrounds, drawing options, turning or a snapshot still, turn, roll and tilt sliders, four static views, labels and damage labels. Its preview shows the panels alone, as large as they fit.
-  - **2nd Screen:** the panels on a second screen, alone or beside the System Map (see **Second screen**). Its preview shows what that window shows, the status board's own strip included.
+  - **2nd Screen:** the panels on a second screen, alone or beside the 3D Star Map (see **Second screen**). Its preview shows what that window shows, the status board's own strip included.
   - **Help:** how to use the plugin (`/hull help` opens it straight away).
   - Changes apply and save at once. The previews use your ship when you're seated and an example ship otherwise. **Defaults** resets every option but keeps panel places, custom themes and ship baselines.
 - **Mouse:** hold **Ctrl+Alt** in game for the mouse cursor all the Protogen Systems plugins share, then drag a panel to move it, mouse wheel to size it (Shift+wheel: width), right click to hide it. The settings window changes the held key (a side mouse button works) or switches this off.
@@ -72,7 +72,7 @@ add a screenshot or your game log if you can (check the log for personal details
 | `theme <name>` | Uses a built-in theme or a custom one. |
 | `key <keys>` | Changes the toggle key, e.g. `key Alt+H`. Use `key none` to have no toggle key. |
 | `screen [on / off]` | Shows the panels in a window on a second screen (see **Second screen**). With no word it switches. |
-| `screen share off / left / right / top / bottom [10-70]` | Shares that monitor with the System Map: the side the panels take, and how much of it in percent. |
+| `screen share off / left / right / top / bottom [10-70]` | Shares that monitor with the 3D Star Map: the side the panels take, and how much of it in percent. |
 | `screen hud [on / off]` | Keeps the panels on the HUD too while they are on the second screen. |
 | `screen monitor <n>` | Which monitor the window fills (0 = the last one it was on). |
 | `screen layout hud / two / one / compact / ship / log` | The second screen's own layout: the HUD's, two panels, one panel, compact, the ship only or the log only. |
@@ -215,7 +215,7 @@ The look is how the ship itself is drawn. All of them are made from the same mod
 Ini key: `[Hull] ShipLook=blend`. A new look redraws the pictures once.
 
 ## Themes
-Built in: Amber, Cyan, Classic, Phosphor, Mono, UNN, MCRN, OPA, Corporate (each of those four with an Alt), Tactical and Tactical (Alt), which come with noise backgrounds, and six templates in the SDX2 System Map's colours: Map Classic, Map Tachi, Map UNN, Map Belter, Map Protogen and Map OPA. Custom themes go in `[Theme …]` sections of the ini.
+Built in: Amber, Cyan, Classic, Phosphor, Mono, UNN, MCRN, OPA, Corporate (each of those four with an Alt), Tactical and Tactical (Alt), which come with noise backgrounds, and six templates in the SDX2 3D Star Map's colours: Map Classic, Map Tachi, Map UNN, Map Belter, Map Protogen and Map OPA. Custom themes go in `[Theme …]` sections of the ini.
 
 ## Files
 Everything is in `Storage\ProtogenDamageControl\` under the game's user data folder (normally `%AppData%\SpaceEngineers`; with `-appdata`, the folder you gave):
