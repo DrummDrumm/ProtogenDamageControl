@@ -594,7 +594,7 @@ internal static class HullMonitor
     {
         var m = model ?? def?.Model;
         if (string.IsNullOrEmpty(m)) return null;
-        if (Path.IsPathRooted(m)) return m;
+        if (MwmMesh.Rooted(m)) return MwmMesh.Find(m) ?? m;
         var mod = def.Context?.ModPath;
         var inMod = string.IsNullOrEmpty(mod) ? null : MwmMesh.Find(Path.Combine(mod, m));
         if (inMod != null) return inMod;

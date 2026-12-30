@@ -52,6 +52,14 @@ public sealed class MwmMesh
         return sep == '\\' ? null : FindByName(native) ?? FromGame(path);
     }
 
+    /// <summary>
+    /// A full path, also in Windows' "C:\" form, which the native Linux build keeps for mod paths and which Path.IsPathRooted
+    /// doesn't count as rooted there. On Windows the same as Path.IsPathRooted for these paths.
+    /// </summary>
+    public static bool Rooted(string path) =>
+        !string.IsNullOrEmpty(path) && (Path.IsPathRooted(path) ||
+        path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'));
+
     /// <summary>The real file the game's file system opens for a path, or the path itself if it opens one that isn't a plain file.</summary>
     private static string FromGame(string path)
     {
