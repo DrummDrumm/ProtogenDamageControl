@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using VRage.FileSystem;
 
 namespace ProtogenHullView;
 
@@ -39,16 +40,35 @@ public sealed class MwmMesh
 
     /// <summary>
     /// The file a game or mod path means, or null if there's none. Definitions write their paths with backslashes and in any
-    /// case: Windows takes them as they are, on Linux (case-sensitive, '/') each folder's real name is looked up.
+    /// case: Windows takes them as they are, on Linux (case-sensitive, '/') each folder's real name is looked up. What that
+    /// misses (the C:\ style mod paths of the native Linux build) the game's own file system finds, as Virtual Displays does.
     /// </summary>
     public static string Find(string path)
     {
         if (string.IsNullOrEmpty(path)) return null;
         char sep = Path.DirectorySeparatorChar;
-        path = path.Replace('\\', sep).Replace('/', sep);
-        if (File.Exists(path)) return path;
+        string native = path.Replace('\\', sep).Replace('/', sep);
+        if (File.Exists(native)) return native;
+        return sep == '\\' ? null : FindByName(native) ?? FromGame(path);
+    }
+
+    /// <summary>The real file the game's file system opens for a path, or the path itself if it opens one that isn't a plain file.</summary>
+    private static string FromGame(string path)
+    {
+        try
+        {
+            if (!MyFileSystem.FileExists(path)) return null;
+            using var s = MyFileSystem.OpenRead(path);
+            return s == null ? null : s is FileStream f && File.Exists(f.Name) ? f.Name : path;
+        }
+        catch { return null; }
+    }
+
+    private static string FindByName(string path)
+    {
+        char sep = Path.DirectorySeparatorChar;
         string at = Path.GetPathRoot(path);
-        if (sep == '\\' || string.IsNullOrEmpty(at)) return null;
+        if (string.IsNullOrEmpty(at)) return null;
         foreach (var part in path.Substring(at.Length).Split(new[] { sep }, StringSplitOptions.RemoveEmptyEntries))
         {
             string next = Path.Combine(at, part);
@@ -65,11 +85,20 @@ public sealed class MwmMesh
         return File.Exists(at) ? at : null;
     }
 
+    private static byte[] Bytes(string path)
+    {
+        if (File.Exists(path)) return File.ReadAllBytes(path);
+        using var file = MyFileSystem.OpenRead(path) ?? throw new FileNotFoundException(path);
+        using var all = new MemoryStream();
+        file.CopyTo(all);
+        return all.ToArray();
+    }
+
     public static void ClearCache() { lock (cache) cache.Clear(); }
 
     private static MwmMesh Read(string path, int depth = 0)
     {
-        using var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(path)));
+        using var r = new BinaryReader(new MemoryStream(Bytes(path)));
         r.ReadString();                                   // "Debug"
         int n = r.ReadInt32(); int version = 0;
         for (int i = 0; i < n; i++)
@@ -90,10 +119,11 @@ public sealed class MwmMesh
             if (asset.Length == 0) return null;
             if (!asset.EndsWith(".mwm", StringComparison.OrdinalIgnoreCase)) asset += ".mwm";
             // beside this file, else from the folder that holds this file's Models folder
-            string beside = Find(Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileName(asset)));
+            string from = path.Replace('\\', Path.DirectorySeparatorChar);
+            string beside = Find(Path.Combine(Path.GetDirectoryName(from) ?? "", Path.GetFileName(asset)));
             if (beside != null) return Read(beside, depth + 1);
-            int at = path.LastIndexOf(Path.DirectorySeparatorChar + "Models" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-            string rooted = at < 0 ? null : Find(Path.Combine(path.Substring(0, at), asset));
+            int at = from.LastIndexOf(Path.DirectorySeparatorChar + "Models" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            string rooted = at < 0 ? null : Find(Path.Combine(from.Substring(0, at), asset));
             return rooted != null ? Read(rooted, depth + 1) : null;
         }
 
