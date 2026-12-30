@@ -596,8 +596,10 @@ internal static class HullMonitor
         if (string.IsNullOrEmpty(m)) return null;
         if (Path.IsPathRooted(m)) return m;
         var mod = def.Context?.ModPath;
-        if (!string.IsNullOrEmpty(mod) && File.Exists(Path.Combine(mod, m))) return Path.Combine(mod, m);
-        return Path.Combine(MyFileSystem.ContentPath, m);
+        var inMod = string.IsNullOrEmpty(mod) ? null : MwmMesh.Find(Path.Combine(mod, m));
+        if (inMod != null) return inMod;
+        var full = Path.Combine(MyFileSystem.ContentPath, m);
+        return MwmMesh.Find(full) ?? full;
     }
 
     /// <summary>Starts new pictures when the shape changed (at most every PictureGap seconds), and takes finished ones.

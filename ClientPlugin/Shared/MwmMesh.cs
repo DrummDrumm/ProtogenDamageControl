@@ -31,10 +31,38 @@ public sealed class MwmMesh
         lock (cache)
         {
             if (cache.TryGetValue(path, out var m)) return m;
-            try { m = File.Exists(path) ? Read(path) : null; } catch { m = null; }
+            try { var file = Find(path); m = file != null ? Read(file) : null; } catch { m = null; }
             cache[path] = m;
             return m;
         }
+    }
+
+    /// <summary>
+    /// The file a game or mod path means, or null if there's none. Definitions write their paths with backslashes and in any
+    /// case: Windows takes them as they are, on Linux (case-sensitive, '/') each folder's real name is looked up.
+    /// </summary>
+    public static string Find(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        char sep = Path.DirectorySeparatorChar;
+        path = path.Replace('\\', sep).Replace('/', sep);
+        if (File.Exists(path)) return path;
+        string at = Path.GetPathRoot(path);
+        if (sep == '\\' || string.IsNullOrEmpty(at)) return null;
+        foreach (var part in path.Substring(at.Length).Split(new[] { sep }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string next = Path.Combine(at, part);
+            if (!File.Exists(next) && !Directory.Exists(next))
+            {
+                next = null;
+                if (Directory.Exists(at))
+                    foreach (var entry in Directory.EnumerateFileSystemEntries(at))
+                        if (string.Equals(Path.GetFileName(entry), part, StringComparison.OrdinalIgnoreCase)) { next = entry; break; }
+                if (next == null) return null;
+            }
+            at = next;
+        }
+        return File.Exists(at) ? at : null;
     }
 
     public static void ClearCache() { lock (cache) cache.Clear(); }
@@ -62,11 +90,11 @@ public sealed class MwmMesh
             if (asset.Length == 0) return null;
             if (!asset.EndsWith(".mwm", StringComparison.OrdinalIgnoreCase)) asset += ".mwm";
             // beside this file, else from the folder that holds this file's Models folder
-            string beside = Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileName(asset));
-            if (File.Exists(beside)) return Read(beside, depth + 1);
-            int at = path.LastIndexOf(@"\Models\", StringComparison.OrdinalIgnoreCase);
-            string rooted = at < 0 ? "" : Path.Combine(path.Substring(0, at), asset);
-            return rooted.Length > 0 && File.Exists(rooted) ? Read(rooted, depth + 1) : null;
+            string beside = Find(Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileName(asset)));
+            if (beside != null) return Read(beside, depth + 1);
+            int at = path.LastIndexOf(Path.DirectorySeparatorChar + "Models" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            string rooted = at < 0 ? null : Find(Path.Combine(path.Substring(0, at), asset));
+            return rooted != null ? Read(rooted, depth + 1) : null;
         }
 
         r.BaseStream.Seek(vAt, SeekOrigin.Begin); r.ReadString();

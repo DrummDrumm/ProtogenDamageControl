@@ -67,8 +67,8 @@ internal static class ImageResolver
             try
             {
                 string icon = name.Substring(6);
-                string full = Path.IsPathRooted(icon) ? icon : Path.Combine(MyFileSystem.ContentPath, icon);
-                if (System.IO.File.Exists(full))
+                string full = MwmMesh.Find(Path.IsPathRooted(icon) ? icon : Path.Combine(MyFileSystem.ContentPath, icon));
+                if (full != null)
                 {
                     r.HudPath = full;
                     r.Aspect = Aspect(full);
@@ -88,6 +88,7 @@ internal static class ImageResolver
         if (!string.IsNullOrEmpty(path))
         {
             r.HudPath = Path.IsPathRooted(path) ? path : Path.Combine(MyFileSystem.ContentPath, path);
+            r.HudPath = MwmMesh.Find(r.HudPath) ?? r.HudPath;
             r.Aspect = Aspect(r.HudPath);
             r.SpriteName = name;
             r.Ok = true;
