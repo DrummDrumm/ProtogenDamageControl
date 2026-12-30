@@ -25,5 +25,6 @@
   <Commit>0000000000000000000000000000000000000000</Commit>
   <!-- CoreCLR = Pulsar Interim (.NET 10). Legacy (CLR, .NET Framework 4.8) builds but is untested, so it is left out. -->
   <Runtimes>CoreCLR</Runtimes>
-  <Platforms>Windows</Platforms>
+  <!-- Linux (native, .NET 10): Pulsar compiles with LINUX defined, which leaves the second-screen window out. -->
+  <Platforms>Windows,Linux,Proton</Platforms>
 </PluginData>
